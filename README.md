@@ -12,8 +12,8 @@ For World of Warcraft Forever.
   auction prices of reagents.
 
 Recipe Assistant still loads without them, with those parts left out. Also
-used when installed: **Auction House Assistant** (the price moves of
-reagents), **Quest Assistant** or **TomTom** (an arrow to the waypoint).
+used when installed: **[Auction House Assistant](https://github.com/johndezzer/AuctionHouseAssistant)** (the price moves of
+reagents), **[Quest Assistant](https://github.com/johndezzer/QuestAssistant)** or **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** (an arrow to the waypoint).
 
 ## What it's for
 
@@ -115,7 +115,7 @@ Sources" addon in the AddOns folder):
 
 ## Thanks
 
-**Questie** and **QuestieDB** by Aero, Logon, Muehe, TheCrux (BreakBB),
+**[Questie](https://www.curseforge.com/wow/addons/questie)** and **[QuestieDB](https://www.curseforge.com/wow/addons/questiedb)** by Aero, Logon, Muehe, TheCrux (BreakBB),
 Drejjmit, Dyaxler, Cheeq, TechnoHunter, Yttrium and everyone else in the
 Questie team (GPL-3): drops, spawns, the extra vendors and Wowhead's drop
 chances are read from QuestieDB while you play, when it is installed. Two
@@ -124,25 +124,25 @@ and ore (`GatherNodes.lua`) and which mobs drop each cloth (`ClothMobs.lua`).
 Thank you!
 
 The drops of WoW Forever's mobs and their chances (`Data/Drops.lua`, trade
-goods and recipes) are from **forever-db**, the ForeverDB addon by
+goods and recipes) are from **[forever-db](https://github.com/Woulve/forever-db)**, the ForeverDB addon by
 **Fatedfr** (https://github.com/Woulve/forever-db), GPL v3. It merges the
 Drop Tables contributors' WoW Forever loot counts (CC BY-SA 4.0), QuestieDB,
 VMaNGOS, cMaNGOS, pfQuest and AllTheThings; their licences are in
 `LICENSE-ForeverDB/`. Thank you all! Recipe Assistant keeps its own copy and
 does not need ForeverDB installed. That file is GPL v3, as forever-db is.
 
-The recipe and vendor database is from **What's Training?** by **Sveng**
+The recipe and vendor database is from **[What's Training?](https://www.curseforge.com/wow/addons/whats-training)** by **Sveng**
 (MIT licence, see `LICENSE-WhatsTraining.txt`). Thank you! Recipe Assistant
 keeps its own copy in `Data/` and does not need What's Training? installed.
 
 The levels of the zones Forever added (Hyjal, Zephras Isle, Riverglades,
 Shen'dralas) and the fish each zone's waters give (`Data/FishZones.lua`, made
 by `tools/gen_fish_zones.py`) and the skill each herb and ore needs
-(`Data/NodeSkill.lua`) are from **Zone Info: Forever** by **Vaniron**.
+(`Data/NodeSkill.lua`) are from **[Zone Info: Forever](https://www.curseforge.com/wow/addons/zone-info-forever)** by **Vaniron**.
 Thank you! Recipe Assistant keeps its own copy and does not need Zone Info:
 Forever installed.
 
-**Auctionator** by **plusmouse** and **Borjamacare**: the auction prices of
+**[Auctionator](https://www.curseforge.com/wow/addons/auctionator)** by **plusmouse** and **Borjamacare**: the auction prices of
 reagents. Thank you!
 
 The minimap button: **LibDataBroker-1.1** (tekkub), **LibDBIcon-1.0**
