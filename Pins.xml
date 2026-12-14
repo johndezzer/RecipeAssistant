@@ -1,0 +1,47 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<!-- Recipe Assistant: a vendor's pin on the world map (MapPins.lua). -->
+	<Frame name="RecipeAssistantPinTemplate" mixin="RecipeAssistantPinMixin" virtual="true" enableMouse="true">
+		<Size x="18" y="18"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon" file="Interface\GossipFrame\VendorGossipIcon">
+					<Size x="16" y="16"/>
+					<Anchors><Anchor point="CENTER"/></Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<Texture parentKey="Dot" file="Interface\COMMON\Indicator-Gray">
+					<Size x="10" y="10"/>
+					<Anchors><Anchor point="BOTTOMRIGHT" x="3" y="-3"/></Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<!-- Only OnLoad: the map sets the mouse scripts itself (and asserts
+			     there are none for enter/leave) and calls the mixin's
+			     OnMouseEnter, OnMouseLeave, OnMouseUp, OnClick. -->
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+	<!-- A mob worth killing for its profession loot (MapPins.lua): a coin,
+	     its loot's price move under it, green or red. -->
+	<Frame name="RecipeAssistantFarmPinTemplate" mixin="RecipeAssistantFarmPinMixin" virtual="true" enableMouse="true">
+		<Size x="20" y="20"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon" file="Interface\Icons\INV_Misc_Coin_01">
+					<Size x="18" y="18"/>
+					<Anchors><Anchor point="CENTER"/></Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Label" inherits="GameFontHighlightSmallOutline">
+					<Anchors><Anchor point="TOP" relativePoint="BOTTOM" y="-1"/></Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

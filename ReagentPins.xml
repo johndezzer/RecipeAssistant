@@ -1,0 +1,30 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<!-- Recipe Assistant: a reagent's source on the world map, a small dot
+	     (ReagentMap.lua). Only OnLoad: the map sets the mouse scripts itself. -->
+	<Frame name="RecipeAssistantReagentPinTemplate" mixin="RecipeAssistantReagentPinMixin" virtual="true" enableMouse="true">
+		<Size x="12" y="12"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Dot" file="Interface\COMMON\Indicator-Gray">
+					<Size x="10" y="10"/>
+					<Anchors><Anchor point="CENTER"/></Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+	<!-- A camp of mobs: a soft patch under its dot. No mouse: the dot takes it. -->
+	<Frame name="RecipeAssistantReagentAreaTemplate" mixin="RecipeAssistantReagentAreaMixin" virtual="true">
+		<Size x="32" y="32"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="Area" file="Interface\CHARACTERFRAME\TempPortraitAlphaMask" setAllPoints="true"/>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>
