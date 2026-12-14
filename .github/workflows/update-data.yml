@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out Recipe Assistant
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: addons/RecipeAssistant
           persist-credentials: false
