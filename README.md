@@ -4,8 +4,9 @@ For World of Warcraft Forever.
 
 ## Install these too
 
-- **[Questie](https://www.curseforge.com/wow/addons/questie)** (with its
-  QuestieDB): the recipes that drop and the mobs that drop them, reagent
+- **[Questie](https://www.curseforge.com/wow/addons/questie)** and
+  **[QuestieDB](https://www.curseforge.com/wow/addons/questiedb/files/all?page=1&pageSize=20&gameVersionTypeId=88568&showAlphaFiles=hide)**
+  (the top file, marked Forever): the recipes that drop and the mobs that drop them, reagent
   drops and spawns, and vendors for recipes ours knows none for.
 - **[Auctionator](https://www.curseforge.com/wow/addons/auctionator)**: the
   auction prices of reagents.
