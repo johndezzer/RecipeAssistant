@@ -1029,7 +1029,7 @@ end
 -- links) still Alt.
 local PLACES = {
 	{ "tipTrade", { "TradeSkill", "Craft", "Profession" } },
-	{ "tipBags", { "ContainerFrame", "BankFrame" } },
+	{ "tipBags", { "ContainerFrame", "BankFrame", "BagAssistantBankView" } },
 	{ "tipMap", { "RecipeAssistantMapPanel" } },
 }
 local function Always(tip)
