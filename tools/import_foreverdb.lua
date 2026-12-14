@@ -164,7 +164,9 @@ local byNpc, kept, mobsOf = {}, 0, {}
 for item, list in pairs(D.drop) do
 	local row = D.item[item]
 	local class = type(row) == "table" and row[CLASS] or nil
-	if class ~= nil and not keep[class] and class ~= QUEST and not Sold(item) and type(list) == "table" then
+	-- no class in forever-db: kept, the game's own class sorts it out
+	-- (user, 2026-12-14: potions, junk, food were missing)
+	if (class == nil or not keep[class]) and class ~= QUEST and not Sold(item) and type(list) == "table" then
 		local n = 0
 		for i = 1, #list - 1, 2 do
 			if (tonumber(list[i + 1]) or 0) >= OTHER_MIN then n = n + 1 end
