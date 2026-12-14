@@ -1550,6 +1550,15 @@ local function LootTable(list, perKill, title)
 	return { heads = heads, rows = rows }
 end
 
+-- Items forever-db gave no class: by the game's, quest items are not
+-- other drops, nor what the mob's profession table has already; the other
+-- profession items are (user, 2026-12-14: "do not throw them out")
+local function NotOther(item, npc)
+	local classID = Instant and select(6, Instant(item))
+	if classID == 12 then return true end
+	return (classID == 7 or classID == 9) and loot[npc] ~= nil and loot[npc][item] ~= nil
+end
+
 -- What else a mob drops (user, 2026-12-14): Data/OtherDrops.lua, forever-db's
 -- other items from mobs (not chests), 1% or more, the likeliest first; the
 -- auction's price, else the vendor's.
@@ -1560,12 +1569,14 @@ function R.OtherLoot(npc)
 	local list = {}
 	for i = 1, #d - 1, 2 do
 		local item = d[i]
-		local price = AhPrice(item)
-		if not price and info then
-			local sell = select(11, info(item))
-			price = type(sell) == "number" and sell > 0 and sell or nil
+		if not NotOther(item, npc) then
+			local price = AhPrice(item)
+			if not price and info then
+				local sell = select(11, info(item))
+				price = type(sell) == "number" and sell > 0 and sell or nil
+			end
+			list[#list + 1] = { item = item, chance = d[i + 1] / 100, price = price, trend = AhTrend(item) }
 		end
-		list[#list + 1] = { item = item, chance = d[i + 1] / 100, price = price, trend = AhTrend(item) }
 	end
 	return list
 end
@@ -1584,7 +1595,7 @@ function R.OtherLoot(npc)
 		end
 		local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 		for item, n in pairs(mine) do
-			if type(item) == "number" and n > 0 and not have[item] and not ProfItem(item) then
+			if type(item) == "number" and n > 0 and not have[item] and not NotOther(item, npc) then
 				local price = AhPrice(item)
 				if not price and info then
 					local sell = select(11, info(item))
@@ -2002,7 +2013,9 @@ function R.ZoneOther(map)
 			for i = 1, #d - 1, 2 do
 				local item, c = d[i], d[i + 1] / 100
 				local e = byItem[item]
-				if not e then
+				if NotOther(item, npc) then
+					-- in this mob's profession table: not here
+				elseif not e then
 					local price = AhPrice(item)
 					if not price and info then
 						local sell = select(11, info(item))
@@ -2012,8 +2025,10 @@ function R.ZoneOther(map)
 					byItem[item] = e
 					out[#out + 1] = e
 				end
-				e.mobs[#e.mobs + 1] = npc
-				if not e.chance or c > e.chance then e.chance = c end
+				if e and not NotOther(item, npc) then
+					e.mobs[#e.mobs + 1] = npc
+					if not e.chance or c > e.chance then e.chance = c end
+				end
 			end
 		end
 	end
