@@ -491,41 +491,70 @@ end
 -- folds its part (user, 2026-12-14: an accordion, the profession drops and
 -- the rest). The first at most half the height while the second is open,
 -- so the second is always in sight.
-local function Lay(needA, needB)
+-- A part with nothing in this zone is not shown, its bar neither (user,
+-- 2026-12-14: "if empty, hide")
+local function Lay(needA, needB, showA, showB)
 	local a, b = panel.parts[1], panel.parts[2]
 	local around = PANEL_ROW + 2 + 2 + 6   -- its column heads, the gaps
-	local avail = math.max(0, (panel:GetHeight() or 0) - 12 - 2 * (BAR + 2))
+	local bars = (showA and 1 or 0) + (showB and 1 or 0)
+	local avail = math.max(0, (panel:GetHeight() or 0) - 12 - bars * (BAR + 2))
+	local openA, openB = showA and a.open, showB and b.open
 	local hA, hB = 0, 0
-	if a.open then hA = math.floor(math.min(needA + around, b.open and avail * 0.5 or avail)) end
-	if b.open then hB = math.floor(math.max(0, math.min(needB + around, avail - hA))) end
-	a.body:SetShown(a.open)
+	if openA then hA = math.floor(math.min(needA + around, openB and avail * 0.5 or avail)) end
+	if openB then hB = math.floor(math.max(0, math.min(needB + around, avail - hA))) end
+	a.bar:SetShown(showA)
+	a.body:SetShown(openA and true or false)
 	a.body:SetHeight(math.max(1, hA))
+	b.bar:SetShown(showB)
 	b.bar:ClearAllPoints()
-	local above = a.open and a.body or a.bar
-	b.bar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
-	b.bar:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -2)
-	b.body:SetShown(b.open)
+	if showA then
+		local above = openA and a.body or a.bar
+		b.bar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
+		b.bar:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -2)
+	else
+		b.bar:SetPoint("TOPLEFT", 6, -6)
+		b.bar:SetPoint("TOPRIGHT", -6, -6)
+	end
+	b.body:SetShown(openB and true or false)
 	b.body:SetHeight(math.max(1, hB))
 end
 
 local laying
+local SidePanel
+-- Nothing drops in the zone (a city): no list, no coin tab; the quest log
+-- shows. Both come back on a zone that has drops.
 function Pins.PanelRefresh(mapID)
 	panelMap = mapID or panelMap
-	if laying or not (panel and panel:IsShown()) then return end
+	if laying then return end
+	local R = ns.Reagents
+	local la = (R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {}
+	local lb = (R and R.ZoneOther and panelMap) and R.ZoneOther(panelMap) or {}
+	local ready = R and R.zonesIndexed
+	local empty = ready and #la == 0 and #lb == 0
+	if tabButton and SidePanel and SidePanel() then tabButton:SetShown(not empty) end
+	if not panel then return end
+	if empty then
+		if panel:IsShown() then panel:Hide() end
+		return
+	end
+	if not panel:IsShown() then
+		-- hidden for an empty zone, wanted open: back (its OnShow lays it)
+		if RA.db and RA.db.mapPanel and SidePanel and SidePanel() then panel:Show() end
+		return
+	end
 	laying = true
 	local ok, err = pcall(function()
-		local R = ns.Reagents
 		local a, b = panel.parts[1], panel.parts[2]
-		local la = Sorted(a, (R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {})
-		local lb = Sorted(b, (R and R.ZoneOther and panelMap) and R.ZoneOther(panelMap) or {})
+		Sorted(a, la)
+		Sorted(b, lb)
 		-- the width it has now; not known on the frame it opens in, so laid
 		-- again when its size comes (OnSizeChanged)
 		local w = a.scroll:GetWidth() or 0
 		if w < 100 then w = math.max(200, (panel:GetWidth() or 0) - 36) end
-		Lay(Fill(a, la, w), Fill(b, lb, w))
+		Lay(Fill(a, la, w), Fill(b, lb, w), #la > 0 or not ready, #lb > 0)
 		-- still gathering after the login: said so, not an empty list (user,
 		-- 2026-12-13: "one may think it does not work"); filled when done
-		panel.loading:SetShown(a.open and #la == 0 and not (R and R.zonesIndexed))
+		panel.loading:SetShown(a.open and #la == 0 and not ready)
 	end)
 	laying = false
 	if not ok then error(err, 0) end
@@ -550,7 +579,7 @@ local function Anchor()
 end
 
 -- the map's side panel open: where our tab and list go
-local function SidePanel()
+function SidePanel()
 	local f = QuestMapFrame
 	return WorldMapFrame:IsShown() and f and f:IsShown() and f:IsVisible() and (f:GetWidth() or 0) > 100
 end
@@ -666,8 +695,8 @@ local function ShowTab()
 		if RA.db and RA.db.mapPanel then
 			BuildPanel()
 			panel:Show()
-			Pins.PanelRefresh(WorldMapFrame:GetMapID())
 		end
+		Pins.PanelRefresh(WorldMapFrame:GetMapID())
 	elseif panel then
 		panel:Hide()
 	end
