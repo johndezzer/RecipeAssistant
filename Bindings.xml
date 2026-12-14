@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="RECIPEASSISTANT_TOGGLE" header="RECIPEASSISTANT" category="ADDONS">
+		RecipeAssistant_Toggle()
+	</Binding>
+</Bindings>

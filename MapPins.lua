@@ -1,0 +1,603 @@
+-- Recipe Assistant: on the world map, a pin at each vendor that sells a
+-- recipe for you (the table's choice of professions; known recipes left
+-- out), only those with a recipe to learn now (a green dot). Hover a
+-- pin for its recipes; click it for the waypoint.
+local _, ns = ...
+local RA, L = ns.RA, ns.L
+local Pins = {}
+ns.Pins = Pins
+
+local TEMPLATE = "RecipeAssistantPinTemplate"
+local TIP_MAX = 14
+
+-- The pin template's mixin (Pins.xml names it).
+RecipeAssistantPinMixin = CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {}
+
+function RecipeAssistantPinMixin:OnLoad()
+	if self.UseFrameLevelType then pcall(self.UseFrameLevelType, self, "PIN_FRAME_LEVEL_AREA_POI") end
+	if self.SetScalingLimits then self:SetScalingLimits(1, 1.0, 1.25) end
+end
+
+function RecipeAssistantPinMixin:OnAcquired(vendor, x, y)
+	self.vendor = vendor
+	self:SetPosition(x, y)
+	local now = false
+	for _, r in ipairs(vendor.recipes) do if r.status == "now" then now = true break end end
+	self.Dot:SetVertexColor(now and 0.25 or 1, now and 1 or 0.25, 0.25)
+end
+
+-- The recipe lines as two columns: names on the left, "Cooking 35" in a
+-- column of its own, every one starting at the same place (user,
+-- 2026-12-13, with a line drawn where). The tooltip's own right texts are
+-- moved for that and put back when it hides, for the next tooltip.
+local moved = {}   -- right text -> its points before
+
+local function Restore()
+	for fs, points in pairs(moved) do
+		fs:ClearAllPoints()
+		for _, p in ipairs(points) do fs:SetPoint(unpack(p)) end
+		fs:SetWidth(0)
+		fs:SetJustifyH("RIGHT")
+	end
+	wipe(moved)
+end
+
+local hooked
+local function Columns(tip, first, last)
+	if not hooked then
+		hooked = true
+		tip:HookScript("OnHide", Restore)
+	end
+	local name = tip:GetName()
+	local wl, wr = 0, 0
+	for i = first, last do
+		wl = math.max(wl, _G[name .. "TextLeft" .. i]:GetStringWidth())
+		wr = math.max(wr, _G[name .. "TextRight" .. i]:GetStringWidth())
+	end
+	local GAP = 16
+	for i = first, last do
+		local left, right = _G[name .. "TextLeft" .. i], _G[name .. "TextRight" .. i]
+		if not moved[right] then
+			local points = {}
+			for n = 1, right:GetNumPoints() do points[n] = { right:GetPoint(n) } end
+			moved[right] = points
+		end
+		left:SetJustifyH("LEFT")
+		right:ClearAllPoints()
+		right:SetPoint("LEFT", left, "LEFT", wl + GAP, 0)
+		right:SetWidth(wr + 2)
+		right:SetJustifyH("LEFT")
+	end
+	-- Room for both columns, the left text's own inset on both sides.
+	local inset = _G[name .. "TextLeft" .. first]:GetLeft() and tip:GetLeft()
+		and (_G[name .. "TextLeft" .. first]:GetLeft() - tip:GetLeft()) or 10
+	local need = inset * 2 + wl + GAP + wr + 2
+	if tip:GetWidth() < need then tip:SetWidth(need) end
+end
+
+function RecipeAssistantPinMixin:OnMouseEnter()
+	local v = self.vendor
+	local tip = GameTooltip
+	Restore()
+	tip:SetOwner(self, "ANCHOR_RIGHT")
+	tip:AddLine(v.name, 1, 0.82, 0)
+	tip:AddLine(("%s %.1f, %.1f%s"):format(v.area or RA.ZoneName(v.map) or "", v.x, v.y,
+		v.yards and (" · " .. RA.Distance(v.yards)) or ""), 0.8, 0.8, 0.8)
+	local shown, first = 0, tip:NumLines() + 1
+	for _, r in ipairs(v.recipes) do
+		-- only what you can learn now, as the pins (user, 2026-12-13)
+		if r.status == "now" then
+			shown = shown + 1
+			if shown > TIP_MAX then break end
+			local c = RA.STATUS_COLOR[r.status]
+			tip:AddDoubleLine(r.name, ("%s %d"):format(RA.ProfessionName(r.prof), r.recipe.skill or 0),
+				c[1], c[2], c[3], 0.8, 0.8, 0.8)
+		end
+	end
+	if shown > TIP_MAX then
+		local rest = 0
+		for _, r in ipairs(v.recipes) do if r.status == "now" then rest = rest + 1 end end
+		tip:AddLine(L.MORE:format(rest - TIP_MAX), 0.6, 0.6, 0.6)
+	end
+	local last = first + math.min(shown, TIP_MAX) - 1
+	tip:AddLine(L.VENDOR_CLICK, 0.5, 0.8, 1)
+	tip:Show()
+	if last >= first then Columns(tip, first, last) end
+end
+
+function RecipeAssistantPinMixin:OnMouseLeave() GameTooltip:Hide() end
+
+-- A click: the map calls OnMouseUp and, on clients that have it, OnClick
+-- too; one waypoint per click (user, 2026-12-13: the click did nothing,
+-- since the map replaced the pin's own OnMouseUp script).
+local lastClick
+local function Click(pin, button)
+	if button ~= "LeftButton" or not pin.vendor then return end
+	local now = GetTime()
+	if lastClick == now then return end
+	lastClick = now
+	local v = pin.vendor
+	RA.Waypoint(v.map, v.x, v.y, v.name)
+end
+
+function RecipeAssistantPinMixin:OnMouseUp(button, upInside)
+	if upInside or (upInside == nil and self:IsMouseOver()) then Click(self, button) end
+end
+
+function RecipeAssistantPinMixin:OnClick(button) Click(self, button) end
+
+-- ------------------------------------------------------------ the provider
+local provider = CreateFromMixins and MapCanvasDataProviderMixin and CreateFromMixins(MapCanvasDataProviderMixin)
+
+local function MapPos(vendor, mapID)
+	if vendor.map == mapID then return vendor.x / 100, vendor.y / 100 end
+	if not (C_Map.GetWorldPosFromMapPos and C_Map.GetMapPosFromWorldPos and CreateVector2D) then return end
+	local ok, inst, world = pcall(C_Map.GetWorldPosFromMapPos, vendor.map, CreateVector2D(vendor.x / 100, vendor.y / 100))
+	if not (ok and inst and world) then return end
+	local ok2, shownMap, pos = pcall(C_Map.GetMapPosFromWorldPos, inst, world, mapID)
+	if not (ok2 and shownMap == mapID and pos) then return end
+	local x, y = pos.x, pos.y
+	if pos.GetXY then x, y = pos:GetXY() end
+	if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+end
+
+if provider then
+	function provider:RemoveAllData()
+		self:GetMap():RemoveAllPinsByTemplate(TEMPLATE)
+	end
+
+	function provider:RefreshAllData()
+		self:RemoveAllData()
+		if not (RA.db and RA.db.mapPins) then return end
+		local map = self:GetMap()
+		local mapID = map:GetMapID()
+		if not mapID then return end
+		local opts = ns.UI and ns.UI.Options and ns.UI.Options() or {}
+		local zones = RA.BuildZones({ all = opts.all, hideKnown = true })
+		local placed = {}
+		-- only vendors with a recipe to learn now: the ones for later
+		-- crowded the map (user, 2026-12-13)
+		local function Now(v)
+			for _, r in ipairs(v.recipes) do if r.status == "now" then return true end end
+		end
+		for _, zone in ipairs(zones) do
+			for _, v in ipairs(zone.vendors) do
+				local key = v.name .. v.map .. v.x .. v.y
+				if not placed[key] and Now(v) then
+					local x, y = MapPos(v, mapID)
+					if x then
+						placed[key] = true
+						map:AcquirePin(TEMPLATE, v, x, y)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- ------------------------------------------------------------ mobs to farm
+-- The zone's mobs most worth killing for their profession loot (user,
+-- 2026-12-13: "the top 10 on the map when you open the zone, so it shows"):
+-- a coin at the densest spot of each, what a kill brings under it, green
+-- when its loot's price rises, red when it falls. Counted when the map shows
+-- the zone, not by itself.
+local FARM = "RecipeAssistantFarmPinTemplate"
+RecipeAssistantFarmPinMixin = CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {}
+
+function RecipeAssistantFarmPinMixin:OnLoad()
+	if self.UseFrameLevelType then pcall(self.UseFrameLevelType, self, "PIN_FRAME_LEVEL_AREA_POI") end
+	if self.SetScalingLimits then self:SetScalingLimits(1, 1.0, 1.25) end
+end
+
+function RecipeAssistantFarmPinMixin:OnAcquired(mob)
+	self.mob = mob
+	self:SetPosition(mob.x / 100, mob.y / 100)
+	-- under the coin only its loot's price move, no sum (user, 2026-12-13)
+	self.Label:SetText(ns.Reagents.TrendText(mob.trend))
+end
+
+function RecipeAssistantFarmPinMixin:OnMouseEnter()
+	local m, R = self.mob, ns.Reagents
+	local tip = GameTooltip
+	tip:SetOwner(self, "ANCHOR_RIGHT")
+	tip:AddLine(m.name, 1, 0.3, 0.3)
+	tip:AddLine((m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)) .. "  " .. ("(%d)"):format(m.count),
+		0.8, 0.8, 0.8)
+	tip:Show()
+	R.DrawLoot(tip, R.LootTable(m.list, m.perKill))
+end
+
+function RecipeAssistantFarmPinMixin:OnMouseLeave() GameTooltip:Hide() end
+
+function RecipeAssistantFarmPinMixin:OnMouseUp(button, upInside)
+	if button == "LeftButton" and (upInside or (upInside == nil and self:IsMouseOver())) then
+		RA.Waypoint(self.mob.map, self.mob.x, self.mob.y, self.mob.name)
+	end
+end
+
+local farm = CreateFromMixins and MapCanvasDataProviderMixin and CreateFromMixins(MapCanvasDataProviderMixin)
+if farm then
+	function farm:RemoveAllData() self:GetMap():RemoveAllPinsByTemplate(FARM) end
+	function farm:RefreshAllData()
+		self:RemoveAllData()
+		if not (RA.db and RA.db.mapPins and ns.Reagents and ns.Reagents.ZoneFarm) then return end
+		local map = self:GetMap()
+		local mapID = map:GetMapID()
+		local info = mapID and C_Map.GetMapInfo(mapID)
+		local ZONE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+		if not (info and info.mapType == ZONE) then return end
+		-- no coins on the map any more (user, 2026-12-13: "take the coins off
+		-- the map"): the zone's drops are the list beside it
+		local okList, err = pcall(Pins.PanelRefresh, mapID)
+		if not okList then geterrorhandler()(err) end
+	end
+end
+
+-- ------------------------------------------------------------ the map's drop tab
+-- A coin button under the map's side tabs; it opens, over the quest log's
+-- place, the list of the profession reagents that drop in the zone the map
+-- shows: price, move, chance where known, mobs (user, 2026-12-13: "a third
+-- tab, the items of this zone as a list"). Pointing at a row puts its mobs
+-- on the map. Our own frames over theirs: nothing of the quest log changed.
+local panel, tabButton, panelMap
+local PANEL_ROW = 16
+local COLS = { { "name" }, { "rate", "RIGHT" }, { "price", "RIGHT" }, { "trend", "RIGHT" }, { "mobs", "RIGHT" } }
+local GAP = 6
+
+-- Under the second tab from the top, the gap between the first two kept:
+-- the tabs taken as they stand on the screen, not by name, since one of the
+-- named ones is there but empty on this client (user, 2026-12-13: a gap
+-- above the coin, twice).
+local QA_TOP, QA_STEP = -34, 46   -- Quest Assistant's map tabs: the first, from the map's top; tab to tab
+local function Loaded(name)
+	local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	return f and f(name)
+end
+
+local function PlaceTab()
+	if not tabButton then return end
+	-- Quest Assistant's two tabs are the ones that show on this client: the
+	-- third in their row, as they stand (outside the map's right edge, or in
+	-- it on a map filling the screen)
+	if Loaded("QuestAssistant") then
+		local f = WorldMapFrame
+		local right = f:GetRight()
+		local screen = UIParent:GetRight() * UIParent:GetEffectiveScale() / f:GetEffectiveScale()
+		tabButton:ClearAllPoints()
+		if right and right + 40 <= screen then
+			tabButton:SetPoint("TOPLEFT", f, "TOPRIGHT", 1, QA_TOP - 2 * QA_STEP)
+		else
+			tabButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, QA_TOP - 2 * QA_STEP)
+		end
+		return
+	end
+	local q, tabs, seen = QuestMapFrame, {}, {}
+	if q then
+		for key, t in pairs(q) do
+			if type(key) == "string" and key:find("Tab$") and type(t) == "table" and t.GetTop and t ~= tabButton
+				and not seen[t] and t:IsShown() and t:GetTop() and t:GetWidth() > 10 then
+				seen[t] = true
+				tabs[#tabs + 1] = t
+			end
+		end
+	end
+	table.sort(tabs, function(a, b) return a:GetTop() > b:GetTop() end)
+	tabButton:ClearAllPoints()
+	local first, second = tabs[1], tabs[2]
+	if second then
+		-- the same step, top to top, as from the first to the second
+		local step = math.floor(first:GetTop() - second:GetTop() + 0.5)
+		tabButton:SetPoint("TOP", second, "TOP", 0, -step)
+	elseif first then
+		tabButton:SetPoint("TOP", first, "BOTTOM", 0, -2)
+	else
+		tabButton:SetPoint("TOPLEFT", WorldMapFrame, "TOPRIGHT", 2, -140)
+	end
+end
+
+local function RowDots(e)
+	local R, M = ns.Reagents, ns.ReagentMap
+	if not (R and M and M.ShowDots) then return end
+	local dots = {}
+	for i, npc in ipairs(e.mobs) do
+		local name = R.Get("Npc", "name", npc)
+		local color = R.MOB_COLORS and R.MOB_COLORS[((i - 1) % #R.MOB_COLORS) + 1]
+		for _, p in ipairs(R.Spawns("Npc", npc)) do
+			if not panelMap or p[1] == panelMap then
+				dots[#dots + 1] = { p[1], p[2], p[3], name, R.Levels(npc), color }
+			end
+		end
+	end
+	M.ShowDots(R.ItemLabel(e.item), "drop", dots)
+end
+
+local function PanelRow(i)
+	local row = panel.rows[i]
+	if row then return row end
+	row = CreateFrame("Button", nil, panel.content)
+	row:SetHeight(PANEL_ROW)
+	row.cells = {}
+	for _, c in ipairs(COLS) do
+		local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH(c[2] or "LEFT")
+		fs:SetWordWrap(false)
+		row.cells[c[1]] = fs
+	end
+	local hl = row:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.08)
+	local stripe = row:CreateTexture(nil, "BACKGROUND")
+	stripe:SetAllPoints()
+	stripe:SetColorTexture(1, 1, 1, 0.03)
+	row.stripe = stripe
+	row:SetScript("OnEnter", function(self)
+		if self.e then RowDots(self.e) end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if self.e and GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.e.item) end
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	panel.rows[i] = row
+	return row
+end
+
+-- each column as wide as its widest text, its head's included; the name
+-- takes what is left (user, 2026-12-13: "Chance, Trend, M do not fit")
+local function Widths(rows, n, w)
+	local widths, used = {}, 0
+	for k = 2, #COLS do
+		local key, most = COLS[k][1], panel.head.cells[COLS[k][1]]:GetStringWidth() or 0
+		for i = 1, n do most = math.max(most, rows[i].cells[key]:GetStringWidth() or 0) end
+		widths[key] = math.ceil(most) + GAP
+		used = used + widths[key]
+	end
+	widths.name = math.max(60, w - 8 - used)
+	return widths
+end
+
+local function LayCells(row, widths)
+	local x = 4
+	for _, c in ipairs(COLS) do
+		local fs, cw = row.cells[c[1]], widths[c[1]]
+		fs:ClearAllPoints()
+		fs:SetPoint("LEFT", row, "LEFT", x, 0)
+		fs:SetWidth(c[1] == "name" and cw - 4 or cw)
+		x = x + cw
+	end
+end
+
+-- A head clicked sorts by its column, again the other way; none: a known
+-- chance first, highest down, then price (user, 2026-12-13: "sorting")
+local function Sorted(list)
+	local R = ns.Reagents
+	if R and R.SortItems then R.SortItems(list, panel.sortKey, panel.sortDesc) end
+	return list
+end
+
+function Pins.PanelRefresh(mapID)
+	panelMap = mapID or panelMap
+	if not (panel and panel:IsShown()) then return end
+	local R = ns.Reagents
+	local list = Sorted((R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {})
+	for _, c in ipairs(COLS) do
+		local fs = panel.head.cells[c[1]]
+		if panel.sortKey == c[1] then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(1, 0.82, 0) end
+	end
+	-- the width it has now; not known on the frame it opens in, so laid
+	-- again when its size comes (OnSizeChanged)
+	local w = panel.scroll:GetWidth() or 0
+	if w < 100 then w = math.max(200, (panel:GetWidth() or 0) - 32) end
+	panel.content:SetWidth(w)
+	for i, e in ipairs(list) do
+		local row = PanelRow(i)
+		row.e = e
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 0, -(i - 1) * PANEL_ROW)
+		row:SetPoint("RIGHT", panel.content, "RIGHT")
+		row.stripe:SetShown(i % 2 == 0)
+		row.cells.name:SetText(R.ItemLabel(e.item))
+		row.cells.rate:SetText(e.chance and (R.Percent(e.chance) .. (e.own and "*" or "")) or "-")
+		row.cells.price:SetText(e.price and R.Coins(e.price) or "")
+		row.cells.trend:SetText(R.TrendText(e.trend))
+		row.cells.mobs:SetText(tostring(#e.mobs))
+		row:Show()
+	end
+	local widths = Widths(panel.rows, #list, w)
+	LayCells(panel.head, widths)
+	for i = 1, #list do LayCells(panel.rows[i], widths) end
+	for i = #list + 1, #panel.rows do panel.rows[i]:Hide() panel.rows[i].e = nil end
+	-- still gathering after the login: said so, not an empty list (user,
+	-- 2026-12-13: "one may think it does not work"); filled when done
+	panel.loading:SetShown(#list == 0 and not (R and R.zonesIndexed))
+	panel.content:SetHeight(math.max(1, #list * PANEL_ROW))
+end
+
+-- over the quest list, its scroll bar's room taken too, the search line
+-- above left free
+local function Anchor()
+	local host = QuestScrollFrame or (QuestMapFrame and QuestMapFrame.ScrollFrame) or QuestMapFrame
+	panel:ClearAllPoints()
+	if not host then
+		panel:SetPoint("TOPLEFT", WorldMapFrame, "TOPRIGHT", -330, -70)
+		panel:SetSize(320, 400)
+		return
+	end
+	local dx = 0
+	if QuestMapFrame and QuestMapFrame ~= host and QuestMapFrame:GetRight() and host:GetRight() then
+		dx = math.max(0, math.floor(QuestMapFrame:GetRight() - host:GetRight() - 4))
+	end
+	panel:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+	panel:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", dx, 0)
+end
+
+-- the map's side panel open: where our tab and list go
+local function SidePanel()
+	local f = QuestMapFrame
+	return WorldMapFrame:IsShown() and f and f:IsShown() and f:IsVisible() and (f:GetWidth() or 0) > 100
+end
+
+local function BuildPanel()
+	if panel or not WorldMapFrame then return end
+	-- over the quest list only, the search line above it left free, and a
+	-- layer above the map's, so nothing of the quest log shows through
+	-- (user, 2026-12-13: the list lay under the quests)
+	-- UIParent's, as Quest Assistant's list: a child of the world map
+	-- taints it; shown only with the map
+	panel = CreateFrame("Frame", "RecipeAssistantMapPanel", UIParent)
+	panel:SetFrameStrata("FULLSCREEN_DIALOG")
+	panel:SetFrameLevel(60)
+	panel:EnableMouse(true)
+	local bg = panel:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.06, 0.05, 0.03, 1)
+	panel.rows = {}
+	panel.head = CreateFrame("Frame", nil, panel)
+	panel.head:SetPoint("TOPLEFT", 6, -6)
+	panel.head:SetPoint("TOPRIGHT", -24, -6)
+	panel.head:SetHeight(PANEL_ROW + 2)
+	local band = panel.head:CreateTexture(nil, "BACKGROUND")
+	band:SetAllPoints()
+	band:SetColorTexture(0.3, 0.24, 0.05, 0.85)
+	panel.head.cells = {}
+	local words = { name = L.FCOL_REAGENT, rate = L.FCOL_CHANCE, price = L.FCOL_PRICE, trend = L.FCOL_TREND,
+		mobs = L.FCOL_MOBS }
+	for _, c in ipairs(COLS) do
+		local fs = panel.head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		fs:SetJustifyH(c[2] or "LEFT")
+		fs:SetWordWrap(false)
+		fs:SetText(words[c[1]])
+		panel.head.cells[c[1]] = fs
+		local hit = CreateFrame("Button", nil, panel.head)
+		hit:SetPoint("TOPLEFT", fs, "TOPLEFT", -2, 2)
+		hit:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 2, -2)
+		hit:SetScript("OnClick", function()
+			if panel.sortKey == c[1] then panel.sortDesc = not panel.sortDesc
+			else panel.sortKey, panel.sortDesc = c[1], c[1] ~= "name" end
+			Pins.PanelRefresh()
+		end)
+	end
+	panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+	panel.scroll:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT", 0, -2)
+	panel.scroll:SetPoint("BOTTOMRIGHT", -24, 6)
+	panel.content = CreateFrame("Frame", nil, panel.scroll)
+	panel.content:SetSize(1, 1)
+	panel.scroll:SetScrollChild(panel.content)
+	panel.loading = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	panel.loading:SetPoint("TOP", panel.head, "BOTTOM", 0, -12)
+	panel.loading:SetText(L.LOADING)
+	panel.loading:Hide()
+	panel.scroll:SetScript("OnSizeChanged", function()
+		if panel:IsShown() then pcall(Pins.PanelRefresh) end
+	end)
+	panel:SetScript("OnShow", function()
+		Anchor()
+		Pins.PanelRefresh()
+		if tabButton then tabButton:SetChecked(true) end
+	end)
+	panel:SetScript("OnHide", function()
+		if tabButton then tabButton:SetChecked(false) end
+		local M = ns.ReagentMap
+		if M and M.Item and not M.Item() and M.Clear then M.Clear() end
+	end)
+	panel:Hide()
+end
+
+local function ShowTab()
+	if not tabButton then return end
+	local show = SidePanel() and true or false
+	tabButton:SetShown(show)
+	if show then
+		PlaceTab()
+		if RA.db and RA.db.mapPanel then
+			BuildPanel()
+			panel:Show()
+			Pins.PanelRefresh(WorldMapFrame:GetMapID())
+		end
+	elseif panel then
+		panel:Hide()
+	end
+end
+
+-- Quest Assistant's tabs put the list away (it calls this when it is there)
+RecipeAssistant_MapPanelHide = function()
+	if panel and panel:IsShown() then
+		panel:Hide()
+		RA.db.mapPanel = false
+	end
+end
+
+local function BuildTab()
+	if tabButton or not WorldMapFrame then return end
+	-- UIParent's, the look of Quest Assistant's map tabs beside it
+	tabButton = CreateFrame("CheckButton", "RecipeAssistantMapTab", UIParent)
+	tabButton:SetFrameStrata("FULLSCREEN_DIALOG")
+	tabButton:SetSize(32, 32)
+	local frame = tabButton:CreateTexture(nil, "BACKGROUND")
+	frame:SetTexture("Interface\\SpellBook\\SpellBook-SkillLineTab")
+	frame:SetSize(64, 64)
+	frame:SetPoint("TOPLEFT", -3, 11)
+	tabButton:SetNormalTexture("Interface\\Icons\\INV_Misc_Coin_01")
+	tabButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	tabButton:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
+	if tabButton.GetCheckedTexture and tabButton:GetCheckedTexture() then tabButton:GetCheckedTexture():SetBlendMode("ADD") end
+	tabButton:SetScript("OnClick", function(self)
+		if not pcall(BuildPanel) or not panel then return end
+		local open = not panel:IsShown()
+		panel:SetShown(open)
+		self:SetChecked(open)
+		RA.db.mapPanel = open
+		if open then Pins.PanelRefresh(WorldMapFrame:GetMapID()) end
+	end)
+	tabButton:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L.FCOL_REAGENT .. ": " .. (RA.ZoneName(WorldMapFrame:GetMapID()) or ""), 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	tabButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	tabButton:Hide()
+	-- nothing here may stop the map's other handlers: an error of ours took
+	-- the coins with it once
+	local function Safe()
+		local ok, err = pcall(ShowTab)
+		if not ok then geterrorhandler()(err) end
+		C_Timer.After(0, function() pcall(ShowTab) end)
+	end
+	WorldMapFrame:HookScript("OnShow", Safe)
+	WorldMapFrame:HookScript("OnHide", function()
+		if tabButton then tabButton:Hide() end
+		if panel then panel:Hide() end
+	end)
+	if QuestMapFrame then
+		QuestMapFrame:HookScript("OnShow", Safe)
+		QuestMapFrame:HookScript("OnHide", Safe)
+	end
+end
+
+-- Drops are put into zones some seconds after the login: a map open by
+-- then gets its coins and list once that is done (once; nothing kept
+-- redrawing)
+function Pins.AfterIndex()
+	if WorldMapFrame and WorldMapFrame:IsShown() then pcall(Pins.PanelRefresh) end
+end
+
+local added
+function Pins.Refresh()
+	if not provider or not WorldMapFrame then return end
+	if not added then
+		if not (RA.db and RA.db.mapPins) then return end
+		added = true
+		if not pcall(WorldMapFrame.AddDataProvider, WorldMapFrame, provider) then provider = nil return end
+		if farm and not pcall(WorldMapFrame.AddDataProvider, WorldMapFrame, farm) then farm = nil end
+	end
+	if WorldMapFrame:IsShown() then
+		provider:RefreshAllData()
+		if farm then farm:RefreshAllData() end
+	end
+end
+
+RA.OnChange(function(event)
+	if event == "PLAYER_LOGIN" then
+		Pins.Refresh()
+		pcall(BuildTab)
+	end
+end)
