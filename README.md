@@ -102,17 +102,6 @@ The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
 professions or only yours, hides known recipes, and turns the map pins and
 the minimap button on or off.
 
-## Updating the data
-
-After forever-db updates, with ForeverDB's files in a folder:
-
-    luajit tools/import_foreverdb.lua "<ForeverDB folder>" "<path>/RecipeAssistant"
-
-After What's Training? updates (with What's Training? and its "Recipe
-Sources" addon in the AddOns folder):
-
-    luajit tools/import_whatstraining.lua "<path>/Interface/AddOns"
-
 ## Thanks
 
 **[Questie](https://www.curseforge.com/wow/addons/questie)** and **[QuestieDB](https://www.curseforge.com/wow/addons/questiedb)** by Aero, Logon, Muehe, TheCrux (BreakBB),
@@ -136,8 +125,7 @@ The recipe and vendor database is from **[What's Training?](https://www.cursefor
 keeps its own copy in `Data/` and does not need What's Training? installed.
 
 The levels of the zones Forever added (Hyjal, Zephras Isle, Riverglades,
-Shen'dralas) and the fish each zone's waters give (`Data/FishZones.lua`, made
-by `tools/gen_fish_zones.py`) and the skill each herb and ore needs
+Shen'dralas) and the fish each zone's waters give (`Data/FishZones.lua`) and the skill each herb and ore needs
 (`Data/NodeSkill.lua`) are from **[Zone Info: Forever](https://www.curseforge.com/wow/addons/zone-info-forever)** by **Vaniron**.
 Thank you! Recipe Assistant keeps its own copy and does not need Zone Info:
 Forever installed.

@@ -1,0 +1,59 @@
+# Daily: the recipe, vendor and drop data brought up to date from
+# forever-db and What's Training?, committed when anything changed.
+# Players never run anything: they get the new data with the addon.
+name: Update data
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Recipe Assistant
+        uses: actions/checkout@v4
+        with:
+          path: addons/RecipeAssistant
+          persist-credentials: false
+
+      - name: Get forever-db and What's Training?
+        run: |
+          git clone --depth 1 https://github.com/Woulve/forever-db.git src/forever-db
+          git clone --depth 1 https://github.com/fusionpit/WhatsTraining.git addons/WhatsTraining
+          mv addons/WhatsTraining/WhatsTraining_RecipeSources addons/
+
+      - name: Install LuaJIT
+        run: sudo apt-get update -q && sudo apt-get install -y -q luajit
+
+      - name: Import
+        working-directory: addons/RecipeAssistant
+        run: |
+          luajit tools/import_foreverdb.lua ../../src/forever-db/ForeverDB .
+          luajit tools/import_whatstraining.lua ..
+
+      - name: Commit if anything changed
+        working-directory: addons/RecipeAssistant
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$(git status --porcelain -- Data)" ]; then
+            echo "Data is up to date."
+            exit 0
+          fi
+          FD=$(git -C ../../src/forever-db rev-parse --short HEAD)
+          WT=$(git -C ../WhatsTraining rev-parse --short HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- Data
+          git commit -m "Data: update from forever-db $FD and What's Training? $WT"
+          git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:main

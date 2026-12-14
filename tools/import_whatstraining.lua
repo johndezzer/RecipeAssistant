@@ -34,8 +34,18 @@ local function run(path, env, ns)
 	chunk("WhatsTraining", ns)
 end
 
+-- Their files see only what data needs: no os, io, require or loadfile, so a
+-- file of theirs cannot touch the machine (this runs unattended, daily).
+local SAFE = {
+	pairs = pairs, ipairs = ipairs, next = next, select = select, type = type,
+	tostring = tostring, tonumber = tonumber, setmetatable = setmetatable,
+	getmetatable = getmetatable, rawget = rawget, rawset = rawset, unpack = unpack,
+	assert = assert, error = error, pcall = pcall,
+	table = table, string = string, math = math,
+	format = string.format, tinsert = table.insert, wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+}
 local function baseEnv()
-	return setmetatable({}, { __index = _G })
+	return setmetatable({}, { __index = SAFE })
 end
 
 -- ------------------------------------------------------------ read
