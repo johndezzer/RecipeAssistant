@@ -241,6 +241,7 @@ end
 -- on the map. Our own frames over theirs: nothing of the quest log changed.
 local panel, tabButton, panelMap
 local PANEL_ROW = 16
+local BAR = 18   -- a part's bar (the accordion)
 local COLS = { { "name" }, { "rate", "RIGHT" }, { "price", "RIGHT" }, { "trend", "RIGHT" }, { "mobs", "RIGHT" } }
 local GAP = 6
 
@@ -311,10 +312,10 @@ local function RowDots(e)
 	M.ShowDots(R.ItemLabel(e.item), "drop", dots)
 end
 
-local function PanelRow(i)
-	local row = panel.rows[i]
+local function PanelRow(sec, i)
+	local row = sec.rows[i]
 	if row then return row end
-	row = CreateFrame("Button", nil, panel.content)
+	row = CreateFrame("Button", nil, sec.content)
 	row:SetHeight(PANEL_ROW)
 	row.cells = {}
 	for _, c in ipairs(COLS) do
@@ -337,17 +338,17 @@ local function PanelRow(i)
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	panel.rows[i] = row
+	sec.rows[i] = row
 	return row
 end
 
 -- each column as wide as its widest text, its head's included; the name
 -- takes what is left (user, 2026-12-13: "Chance, Trend, M do not fit")
-local function Widths(rows, n, w)
+local function Widths(sec, n, w)
 	local widths, used = {}, 0
 	for k = 2, #COLS do
-		local key, most = COLS[k][1], panel.head.cells[COLS[k][1]]:GetStringWidth() or 0
-		for i = 1, n do most = math.max(most, rows[i].cells[key]:GetStringWidth() or 0) end
+		local key, most = COLS[k][1], sec.head.cells[COLS[k][1]]:GetStringWidth() or 0
+		for i = 1, n do most = math.max(most, sec.rows[i].cells[key]:GetStringWidth() or 0) end
 		widths[key] = math.ceil(most) + GAP
 		used = used + widths[key]
 	end
@@ -355,45 +356,47 @@ local function Widths(rows, n, w)
 	return widths
 end
 
-local function LayCells(row, widths)
+-- head: the heads of the number columns start where the column's widest
+-- value starts, left-aligned; the numbers stay right-aligned (user,
+-- 2026-12-14: "why is the column's name not at its left edge").
+local function LayCells(row, widths, head)
 	local x = 4
 	for _, c in ipairs(COLS) do
 		local fs, cw = row.cells[c[1]], widths[c[1]]
 		fs:ClearAllPoints()
-		fs:SetPoint("LEFT", row, "LEFT", x, 0)
-		fs:SetWidth(c[1] == "name" and cw - 4 or cw)
+		if head and c[1] ~= "name" then
+			fs:SetPoint("LEFT", row, "LEFT", x + GAP, 0)
+			fs:SetWidth(cw - GAP)
+		else
+			fs:SetPoint("LEFT", row, "LEFT", x, 0)
+			fs:SetWidth(c[1] == "name" and cw - 4 or cw)
+		end
 		x = x + cw
 	end
 end
 
 -- A head clicked sorts by its column, again the other way; none: a known
 -- chance first, highest down, then price (user, 2026-12-13: "sorting")
-local function Sorted(list)
+local function Sorted(sec, list)
 	local R = ns.Reagents
-	if R and R.SortItems then R.SortItems(list, panel.sortKey, panel.sortDesc) end
+	if R and R.SortItems then R.SortItems(list, sec.sortKey, sec.sortDesc) end
 	return list
 end
 
-function Pins.PanelRefresh(mapID)
-	panelMap = mapID or panelMap
-	if not (panel and panel:IsShown()) then return end
+-- One part's rows, w wide; the height they take back
+local function Fill(sec, list, w)
 	local R = ns.Reagents
-	local list = Sorted((R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {})
 	for _, c in ipairs(COLS) do
-		local fs = panel.head.cells[c[1]]
-		if panel.sortKey == c[1] then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(1, 0.82, 0) end
+		local fs = sec.head.cells[c[1]]
+		if sec.sortKey == c[1] then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(1, 0.82, 0) end
 	end
-	-- the width it has now; not known on the frame it opens in, so laid
-	-- again when its size comes (OnSizeChanged)
-	local w = panel.scroll:GetWidth() or 0
-	if w < 100 then w = math.max(200, (panel:GetWidth() or 0) - 32) end
-	panel.content:SetWidth(w)
+	sec.content:SetWidth(w)
 	for i, e in ipairs(list) do
-		local row = PanelRow(i)
+		local row = PanelRow(sec, i)
 		row.e = e
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", 0, -(i - 1) * PANEL_ROW)
-		row:SetPoint("RIGHT", panel.content, "RIGHT")
+		row:SetPoint("RIGHT", sec.content, "RIGHT")
 		row.stripe:SetShown(i % 2 == 0)
 		row.cells.name:SetText(R.ItemLabel(e.item))
 		row.cells.rate:SetText(e.chance and (R.Percent(e.chance) .. (e.own and "*" or "")) or "-")
@@ -402,14 +405,57 @@ function Pins.PanelRefresh(mapID)
 		row.cells.mobs:SetText(tostring(#e.mobs))
 		row:Show()
 	end
-	local widths = Widths(panel.rows, #list, w)
-	LayCells(panel.head, widths)
-	for i = 1, #list do LayCells(panel.rows[i], widths) end
-	for i = #list + 1, #panel.rows do panel.rows[i]:Hide() panel.rows[i].e = nil end
-	-- still gathering after the login: said so, not an empty list (user,
-	-- 2026-12-13: "one may think it does not work"); filled when done
-	panel.loading:SetShown(#list == 0 and not (R and R.zonesIndexed))
-	panel.content:SetHeight(math.max(1, #list * PANEL_ROW))
+	local widths = Widths(sec, #list, w)
+	LayCells(sec.head, widths, true)
+	for i = 1, #list do LayCells(sec.rows[i], widths) end
+	for i = #list + 1, #sec.rows do sec.rows[i]:Hide() sec.rows[i].e = nil end
+	sec.content:SetHeight(math.max(1, #list * PANEL_ROW))
+	sec.bar.label:SetText(("%s %s (%d)"):format(sec.open and "-" or "+", sec.title, #list))
+	return #list * PANEL_ROW
+end
+
+-- The two parts one under the other, each under its bar; a bar clicked
+-- folds its part (user, 2026-12-14: an accordion, the profession drops and
+-- the rest). The first at most half the height while the second is open,
+-- so the second is always in sight.
+local function Lay(needA, needB)
+	local a, b = panel.parts[1], panel.parts[2]
+	local around = PANEL_ROW + 2 + 2 + 6   -- its column heads, the gaps
+	local avail = math.max(0, (panel:GetHeight() or 0) - 12 - 2 * (BAR + 2))
+	local hA, hB = 0, 0
+	if a.open then hA = math.floor(math.min(needA + around, b.open and avail * 0.5 or avail)) end
+	if b.open then hB = math.floor(math.max(0, math.min(needB + around, avail - hA))) end
+	a.body:SetShown(a.open)
+	a.body:SetHeight(math.max(1, hA))
+	b.bar:ClearAllPoints()
+	local above = a.open and a.body or a.bar
+	b.bar:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
+	b.bar:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -2)
+	b.body:SetShown(b.open)
+	b.body:SetHeight(math.max(1, hB))
+end
+
+local laying
+function Pins.PanelRefresh(mapID)
+	panelMap = mapID or panelMap
+	if laying or not (panel and panel:IsShown()) then return end
+	laying = true
+	local ok, err = pcall(function()
+		local R = ns.Reagents
+		local a, b = panel.parts[1], panel.parts[2]
+		local la = Sorted(a, (R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {})
+		local lb = Sorted(b, (R and R.ZoneOther and panelMap) and R.ZoneOther(panelMap) or {})
+		-- the width it has now; not known on the frame it opens in, so laid
+		-- again when its size comes (OnSizeChanged)
+		local w = a.scroll:GetWidth() or 0
+		if w < 100 then w = math.max(200, (panel:GetWidth() or 0) - 36) end
+		Lay(Fill(a, la, w), Fill(b, lb, w))
+		-- still gathering after the login: said so, not an empty list (user,
+		-- 2026-12-13: "one may think it does not work"); filled when done
+		panel.loading:SetShown(a.open and #la == 0 and not (R and R.zonesIndexed))
+	end)
+	laying = false
+	if not ok then error(err, 0) end
 end
 
 -- over the quest list, its scroll bar's room taken too, the search line
@@ -436,6 +482,67 @@ local function SidePanel()
 	return WorldMapFrame:IsShown() and f and f:IsShown() and f:IsVisible() and (f:GetWidth() or 0) > 100
 end
 
+-- A part: its bar (click: fold), and under it the column heads (click:
+-- sort) and the rows, scrolled
+local function MakePart(key, title, nameWord)
+	local sec = { rows = {}, title = title }
+	RA.db.mapParts = RA.db.mapParts or {}
+	sec.open = RA.db.mapParts[key] ~= false
+	sec.bar = CreateFrame("Button", nil, panel)
+	sec.bar:SetHeight(BAR)
+	local band = sec.bar:CreateTexture(nil, "BACKGROUND")
+	band:SetAllPoints()
+	band:SetColorTexture(0.2, 0.16, 0.04, 0.9)
+	local hl = sec.bar:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.08)
+	sec.bar.label = sec.bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	sec.bar.label:SetPoint("LEFT", 6, 0)
+	sec.bar:SetScript("OnClick", function()
+		sec.open = not sec.open
+		RA.db.mapParts[key] = sec.open
+		Pins.PanelRefresh()
+	end)
+	sec.body = CreateFrame("Frame", nil, panel)
+	sec.body:SetPoint("TOPLEFT", sec.bar, "BOTTOMLEFT", 0, -2)
+	sec.body:SetPoint("TOPRIGHT", sec.bar, "BOTTOMRIGHT", 0, -2)
+	sec.head = CreateFrame("Frame", nil, sec.body)
+	sec.head:SetPoint("TOPLEFT", 0, 0)
+	sec.head:SetPoint("TOPRIGHT", -18, 0)
+	sec.head:SetHeight(PANEL_ROW + 2)
+	local hb = sec.head:CreateTexture(nil, "BACKGROUND")
+	hb:SetAllPoints()
+	hb:SetColorTexture(0.3, 0.24, 0.05, 0.85)
+	sec.head.cells = {}
+	local words = { name = nameWord, rate = L.FCOL_CHANCE, price = L.FCOL_PRICE, trend = L.FCOL_TREND,
+		mobs = L.FCOL_MOBS }
+	for _, c in ipairs(COLS) do
+		local fs = sec.head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		fs:SetJustifyH("LEFT")   -- at the column's left edge (LayCells)
+		fs:SetWordWrap(false)
+		fs:SetText(words[c[1]])
+		sec.head.cells[c[1]] = fs
+		local hit = CreateFrame("Button", nil, sec.head)
+		hit:SetPoint("TOPLEFT", fs, "TOPLEFT", -2, 2)
+		hit:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 2, -2)
+		hit:SetScript("OnClick", function()
+			if sec.sortKey == c[1] then sec.sortDesc = not sec.sortDesc
+			else sec.sortKey, sec.sortDesc = c[1], c[1] ~= "name" end
+			Pins.PanelRefresh()
+		end)
+	end
+	sec.scroll = CreateFrame("ScrollFrame", nil, sec.body, "UIPanelScrollFrameTemplate")
+	sec.scroll:SetPoint("TOPLEFT", sec.head, "BOTTOMLEFT", 0, -2)
+	sec.scroll:SetPoint("BOTTOMRIGHT", -18, 4)
+	sec.content = CreateFrame("Frame", nil, sec.scroll)
+	sec.content:SetSize(1, 1)
+	sec.scroll:SetScrollChild(sec.content)
+	sec.scroll:SetScript("OnSizeChanged", function()
+		if panel:IsShown() then pcall(Pins.PanelRefresh) end
+	end)
+	return sec
+end
+
 local function BuildPanel()
 	if panel or not WorldMapFrame then return end
 	-- over the quest list only, the search line above it left free, and a
@@ -450,43 +557,18 @@ local function BuildPanel()
 	local bg = panel:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(0.06, 0.05, 0.03, 1)
-	panel.rows = {}
-	panel.head = CreateFrame("Frame", nil, panel)
-	panel.head:SetPoint("TOPLEFT", 6, -6)
-	panel.head:SetPoint("TOPRIGHT", -24, -6)
-	panel.head:SetHeight(PANEL_ROW + 2)
-	local band = panel.head:CreateTexture(nil, "BACKGROUND")
-	band:SetAllPoints()
-	band:SetColorTexture(0.3, 0.24, 0.05, 0.85)
-	panel.head.cells = {}
-	local words = { name = L.FCOL_REAGENT, rate = L.FCOL_CHANCE, price = L.FCOL_PRICE, trend = L.FCOL_TREND,
-		mobs = L.FCOL_MOBS }
-	for _, c in ipairs(COLS) do
-		local fs = panel.head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		fs:SetJustifyH(c[2] or "LEFT")
-		fs:SetWordWrap(false)
-		fs:SetText(words[c[1]])
-		panel.head.cells[c[1]] = fs
-		local hit = CreateFrame("Button", nil, panel.head)
-		hit:SetPoint("TOPLEFT", fs, "TOPLEFT", -2, 2)
-		hit:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 2, -2)
-		hit:SetScript("OnClick", function()
-			if panel.sortKey == c[1] then panel.sortDesc = not panel.sortDesc
-			else panel.sortKey, panel.sortDesc = c[1], c[1] ~= "name" end
-			Pins.PanelRefresh()
-		end)
-	end
-	panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-	panel.scroll:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT", 0, -2)
-	panel.scroll:SetPoint("BOTTOMRIGHT", -24, 6)
-	panel.content = CreateFrame("Frame", nil, panel.scroll)
-	panel.content:SetSize(1, 1)
-	panel.scroll:SetScrollChild(panel.content)
+	panel.parts = {
+		MakePart("prof", L.MAP_PART_PROF, L.FCOL_REAGENT),
+		MakePart("other", L.MAP_PART_OTHER, L.FCOL_ITEM),
+	}
+	local a = panel.parts[1]
+	a.bar:SetPoint("TOPLEFT", 6, -6)
+	a.bar:SetPoint("TOPRIGHT", -6, -6)
 	panel.loading = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	panel.loading:SetPoint("TOP", panel.head, "BOTTOM", 0, -12)
+	panel.loading:SetPoint("TOP", a.head, "BOTTOM", 0, -12)
 	panel.loading:SetText(L.LOADING)
 	panel.loading:Hide()
-	panel.scroll:SetScript("OnSizeChanged", function()
+	panel:SetScript("OnSizeChanged", function()
 		if panel:IsShown() then pcall(Pins.PanelRefresh) end
 	end)
 	panel:SetScript("OnShow", function()
