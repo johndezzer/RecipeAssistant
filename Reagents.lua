@@ -1520,29 +1520,12 @@ local function LootTable(list, perKill)
 	return { heads = heads, rows = rows }
 end
 
--- A mob's table in a tooltip of its own, against the mob's (user,
--- 2026-12-13: "only with Alt held", and it stayed on without it): there
--- only while Alt is held, gone the moment it is let go, or when the mob's
--- tooltip goes or shows something else. The game's tooltip is not touched.
-local mobTip, mobGuid
-local function HideMobTable()
-	mobGuid = nil
-	if mobTip then mobTip:Hide() end
-end
-
-local function MobTip()
-	if mobTip then return mobTip end
-	mobTip = CreateFrame("GameTooltip", "RecipeAssistantMobTip", UIParent, "GameTooltipTemplate")
-	mobTip:HookScript("OnUpdate", function(self)
-		local _, u = GameTooltip:GetUnit()
-		if not (MobsAlways() or (IsAltKeyDown and IsAltKeyDown())) or not GameTooltip:IsShown()
-			or not u or UnitGUID(u) ~= mobGuid then
-			HideMobTable()
-		end
-	end)
-	return mobTip
-end
-
+-- A mob's table at the end of its own tooltip, under its name, level and
+-- the lines other addons add (Questie's kills) (user, 2026-12-14: it sat
+-- in a tooltip of its own over the mob's). A frame after the tooltip is
+-- set, so the others' lines are in first; drawn again when the game sets
+-- the tooltip anew. Without Alt when Options say so (MobsAlways); with
+-- Alt, let go and the tooltip is set again without it.
 local function OnTooltipUnit(tip)
 	local _, unit = tip:GetUnit()
 	-- any mob not friendly to you, a corpse too (it cannot be attacked;
@@ -1552,18 +1535,47 @@ local function OnTooltipUnit(tip)
 	if type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return end
 	local list, perKill = R.MobLoot(tonumber((select(6, strsplit("-", guid)))))
 	if not (list and list[1]) then return end
-	local t = LootTable(list, perKill)
-	local mt = MobTip()
-	mobGuid = guid
-	mt:SetOwner(UIParent, "ANCHOR_NONE")
-	mt:ClearAllPoints()
-	mt:SetPoint("BOTTOMRIGHT", tip, "TOPRIGHT", 0, 0)
-	R.DrawLoot(mt, t)
-	-- over the mob's tooltip; under it when there is no room above
-	if (tip:GetTop() or 0) + mt:GetHeight() > (UIParent:GetTop() or 768) then
-		mt:ClearAllPoints()
-		mt:SetPoint("TOPRIGHT", tip, "BOTTOMRIGHT", 0, 0)
-	end
+	tip.raMob = guid
+	R.DrawLoot(tip, LootTable(list, perKill))
+end
+
+local function MobWanted()
+	return MobsAlways() or (IsAltKeyDown and IsAltKeyDown())
+end
+
+-- The mob under the mouse: its table into the tooltip, once per setting.
+local function DrawMob()
+	local tip = GameTooltip
+	if not (tip:IsShown() and MobWanted()) then return end
+	local _, u = tip:GetUnit()
+	if not (u and UnitIsUnit(u, "mouseover")) then return end
+	if tip.raMob and tip.raMob == UnitGUID(u) then return end
+	local ok, err = pcall(OnTooltipUnit, tip)
+	R.unitCalls = (R.unitCalls or 0) + 1
+	if not ok then R.unitErr = err end
+	-- no table this time: the last one's width goes too
+	if not tip.raMob and tip.raStale then Unwide(tip) end
+end
+local function DrawMobSoon() C_Timer.After(0, DrawMob) end
+
+-- The tooltip set again (another mob, or the game's refresh): drawn anew a
+-- frame later. Not a post-call into the game's unit tooltip code: that
+-- tainted it (see Hook).
+local function HookMobTooltip()
+	Pool(GameTooltip)
+	GameTooltip:HookScript("OnTooltipCleared", function(self)
+		self.raMob = nil
+		DrawMobSoon()
+	end)
+	GameTooltip:HookScript("OnHide", function(self) self.raMob = nil end)
+end
+
+-- Alt let go with the table shown by Alt: the tooltip set again, without it.
+local function MobAltUp()
+	local tip = GameTooltip
+	if MobsAlways() or not (tip:IsShown() and tip.raMob) then return end
+	local _, u = tip:GetUnit()
+	if u and UnitIsUnit(u, "mouseover") then pcall(tip.SetUnit, tip, "mouseover") end
 end
 
 -- The table drawn at the tooltip's end, under a thin gap.
@@ -1675,6 +1687,7 @@ local function Hook()
 	-- game has built the tooltip: not from inside the game's tooltip code,
 	-- which a post-call into it tainted (user, 2026-12-13: "blocked from an
 	-- action only available to the Blizzard UI").
+	HookMobTooltip()
 	C_Timer.After(1, GatherLoot)
 	local function post(tip, data)
 		local item = type(data) == "table" and data.id
@@ -2074,26 +2087,11 @@ ev:SetScript("OnEvent", function(_, event, unit, ...)
 		local key, down = unit, ...
 		if key ~= "LALT" and key ~= "RALT" then return end
 		if MobsAlways() then return end -- shown without Alt (Options)
-		if down ~= 1 then HideMobTable() return end
-		if not GameTooltip:IsShown() then return end
-		local _, u = GameTooltip:GetUnit()
-		if u and UnitIsUnit(u, "mouseover") and mobGuid ~= UnitGUID(u) then
-			local ok, err = pcall(OnTooltipUnit, GameTooltip)
-			if not ok then R.unitErr = err end
-		end
+		if down ~= 1 then MobAltUp() return end
+		DrawMob()
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then
 		Learn("mouseover")
-		HideMobTable()
-		if not (MobsAlways() or (IsAltKeyDown and IsAltKeyDown())) then return end
-		C_Timer.After(0, function()
-			if not GameTooltip:IsShown() then return end
-			local _, u = GameTooltip:GetUnit()
-			if u and UnitIsUnit(u, "mouseover") then
-				local ok, err = pcall(OnTooltipUnit, GameTooltip)
-				R.unitCalls = (R.unitCalls or 0) + 1
-				if not ok then R.unitErr = err end
-			end
-		end)
+		DrawMobSoon()
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		Learn("target")
 		OnKill()
