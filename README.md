@@ -72,6 +72,7 @@ you gather it, which mobs drop it?
 **How it's solved** (needs Questie): the item's tooltip gets a line or two
 on where it comes from. If it's sold, the nearest vendor who always has it.
 If not, where it's gathered, who drops it, or the quest that gives it.
+Hover a mob and what it drops shows above its tooltip.
 **Alt-click** the item for a waypoint, and dots on the map at every place
 it comes from: the vendor, the herb or ore nodes, or the mobs that drop it.
 Alt-click again, or right-click a dot, and the dots go.
@@ -100,7 +101,9 @@ Assistant or TomTom, an arrow points the way.
 
 The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
 professions or only yours, hides known recipes, and turns the map pins and
-the minimap button on or off.
+the minimap button on or off. It also chooses where the source and loot
+tables show without holding Alt: the profession window, the bags, the world
+map's list and the mobs (all on at first; untick one and Alt shows it there).
 
 ## Thanks
 
