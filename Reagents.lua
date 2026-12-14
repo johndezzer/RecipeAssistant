@@ -1652,6 +1652,30 @@ local function MobAltUp()
 end
 
 -- The table drawn at the tooltip's end, under a thin gap.
+-- Tables one under another share their columns (user, 2026-12-14: the
+-- mob's two tables lined up): each gets every column any of them has, its
+-- own name head kept; a column as wide as its widest in all of them.
+local function SameColumns(tip, ts)
+	local has = {}
+	for _, t in ipairs(ts) do for _, h in ipairs(t.heads) do has[h[1]] = true end end
+	for _, t in ipairs(ts) do
+		local title, heads = t.heads[1][2], {}
+		for _, h in ipairs(LOOT_HEADS) do
+			if has[h[1]] then heads[#heads + 1] = h[1] == "name" and { "name", title } or h end
+		end
+		t.heads = heads
+	end
+	for _, t in ipairs(ts) do Measure(tip, t) end
+	local n, total = #ts[1].heads, 0
+	for ci = 1, n do
+		local most = 0
+		for _, t in ipairs(ts) do most = math.max(most, t.widths[ci] or 0) end
+		for _, t in ipairs(ts) do t.widths[ci] = most end
+		total = total + most + (ci < n and GAP or 0)
+	end
+	return total + PADX * 2
+end
+
 -- One table or more, one under another, each under a thin gap, all as
 -- wide as the widest (a mob's: its profession drops, then the rest).
 function R.DrawLoot(tip, ...)
@@ -1671,7 +1695,8 @@ function R.DrawLoot(tip, ...)
 		Thin(tip, tip:NumLines())
 		tip:Show()
 		local need = 0
-		for _, t in ipairs(ts) do need = math.max(need, Measure(tip, t)) end
+		if #ts > 1 then need = SameColumns(tip, ts)
+		else need = Measure(tip, ts[1]) end
 		local left = _G[tip:GetName() .. "TextLeft1"]
 		local inset = left and left:GetLeft() and tip:GetLeft() and (left:GetLeft() - tip:GetLeft()) or 10
 		if tip.SetMinimumWidth then
