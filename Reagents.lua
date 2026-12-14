@@ -11,6 +11,12 @@
 local addonName, ns = ...
 local RA = ns.RA
 local R = {}
+
+-- In a dungeon the game hides a mob's GUID and unit from addons: a
+-- "secret" value, no key or argument of ours (user, 2026-12-14: errors in
+-- Wailing Caverns). Such a mob is skipped.
+local isSecret = _G.issecretvalue
+local function Secret(v) return isSecret and isSecret(v) and true or false end
 ns.Reagents = R
 
 local T = {
@@ -360,7 +366,7 @@ local learnedGuid = {}
 local function Learn(unit)
 	if not (UnitExists and UnitExists(unit)) or UnitIsPlayer(unit) then return end
 	local guid = UnitGUID(unit)
-	if type(guid) ~= "string" or learnedGuid[guid] then return end
+	if Secret(guid) or type(guid) ~= "string" or learnedGuid[guid] then return end
 	learnedGuid[guid] = true
 	local kind, npc = strsplit("-", guid), nil
 	if kind ~= "Creature" then return end
@@ -404,7 +410,7 @@ local function Stock()
 end
 
 local function NpcOf(guid)
-	if type(guid) ~= "string" then return end
+	if Secret(guid) or type(guid) ~= "string" then return end
 	local kind, _, _, _, _, id = strsplit("-", guid)
 	if kind == "Creature" then return tonumber(id) end
 end
@@ -1306,7 +1312,7 @@ local function Own()
 	return RecipeAssistantLoot
 end
 local function NpcOf(guid)
-	if type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return nil end
+	if Secret(guid) or type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return nil end
 	return tonumber((select(6, strsplit("-", guid))))
 end
 local function OwnChance(npc, item)
@@ -1366,7 +1372,7 @@ local function OnLoot()
 			local src = { GetLootSourceInfo(slot) }
 			for k = 1, #src, 2 do
 				local guid = src[k]
-				local npc = killed[guid]
+				local npc = not Secret(guid) and guid and killed[guid]
 				if npc then Seen(guid, npc, item) end
 			end
 		end
@@ -1382,6 +1388,7 @@ local function OnRoll(rollID)
 	local item = link and tonumber(link:match("item:(%d+)"))
 	if not item then return end
 	local guid = UnitExists("target") and UnitIsDead("target") and UnitGUID("target")
+	if Secret(guid) then guid = nil end
 	local npc = guid and killed[guid]
 	if not npc and lastKill and GetTime() - lastKill.at < 60 then guid, npc = lastKill.guid, lastKill.npc end
 	if npc then Seen(guid, npc, item) end
@@ -1622,11 +1629,12 @@ end
 -- Alt, let go and the tooltip is set again without it.
 local function OnTooltipUnit(tip)
 	local _, unit = tip:GetUnit()
+	if Secret(unit) then return end
 	-- any mob not friendly to you, a corpse too (it cannot be attacked;
 	-- user, 2026-12-13: nothing shown on a dead Vile Fin Shredder)
 	if not unit or UnitIsPlayer(unit) or (UnitIsFriend and UnitIsFriend("player", unit)) then return end
 	local guid = UnitGUID(unit)
-	if type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return end
+	if Secret(guid) or type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return end
 	local npc = tonumber((select(6, strsplit("-", guid))))
 	local list, perKill = R.MobLoot(npc)
 	local other = R.OtherLoot(npc)
@@ -1648,8 +1656,10 @@ local function DrawMob()
 	local tip = GameTooltip
 	if not (tip:IsShown() and MobWanted()) then return end
 	local _, u = tip:GetUnit()
-	if not (u and UnitIsUnit(u, "mouseover")) then return end
-	if tip.raMob and tip.raMob == UnitGUID(u) then return end
+	if Secret(u) or not (u and UnitIsUnit(u, "mouseover")) then return end
+	local guid = UnitGUID(u)
+	if Secret(guid) then return end
+	if tip.raMob and tip.raMob == guid then return end
 	local ok, err = pcall(OnTooltipUnit, tip)
 	R.unitCalls = (R.unitCalls or 0) + 1
 	if not ok then R.unitErr = err end
@@ -1720,7 +1730,7 @@ local function MobAltUp()
 	local tip = GameTooltip
 	if MobsAlways() or not (tip:IsShown() and tip.raMob) then return end
 	local _, u = tip:GetUnit()
-	if u and UnitIsUnit(u, "mouseover") then pcall(tip.SetUnit, tip, "mouseover") end
+	if u and not Secret(u) and UnitIsUnit(u, "mouseover") then pcall(tip.SetUnit, tip, "mouseover") end
 end
 
 -- The table drawn at the tooltip's end, under a thin gap.
@@ -2353,7 +2363,7 @@ SlashCmdList.RECIPEASSISTANTREAGENT = function(msg)
 		local n = 0
 		for _ in pairs(loot) do n = n + 1 end
 		local guid = UnitGUID("target")
-		local npc = type(guid) == "string" and tonumber((select(6, strsplit("-", guid))))
+		local npc = not Secret(guid) and type(guid) == "string" and tonumber((select(6, strsplit("-", guid))))
 		local t, items = npc and loot[npc], 0
 		for _ in pairs(t or {}) do items = items + 1 end
 		p("mobs with loot", n, "target", npc or "-", "items", items,
