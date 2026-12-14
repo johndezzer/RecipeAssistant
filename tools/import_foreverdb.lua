@@ -34,6 +34,15 @@ assert(D.drop and D.item, "ForeverDB has no drop or item table")
 local CLASS = 5   -- item row: name, quality, reqLevel, itemLevel, class, subclass, ...
 local keep = { [7] = true, [9] = true }
 
+-- what the mob itself sells is its wares, not a drop: that pair left out
+-- of both files (user, 2026-12-14: Pyrewood Armorer's chainmail at 100%)
+local sells = {}
+for item, npcs in pairs(D.vend or {}) do
+	if type(npcs) == "table" then
+		for _, npc in ipairs(npcs) do sells[npc .. ":" .. item] = true end
+	end
+end
+
 local ids = {}
 for item, list in pairs(D.drop) do
 	local row = D.item[item]
@@ -64,7 +73,7 @@ for _, item in ipairs(ids) do
 	local parts = {}
 	for i = 1, #list - 1, 2 do
 		local npc, chance = tonumber(list[i]), tonumber(list[i + 1])
-		if npc and chance then
+		if npc and chance and not sells[npc .. ":" .. item] then
 			parts[#parts + 1] = npc .. "," .. math.floor(chance + 0.5)
 			pairsN = pairsN + 1
 		end
@@ -177,7 +186,7 @@ for item, n in pairs(mobsOf) do
 		local list = D.drop[item]
 		for i = 1, #list - 1, 2 do
 			local npc, chance = tonumber(list[i]), tonumber(list[i + 1])
-			if npc and chance and chance >= OTHER_MIN then
+			if npc and chance and chance >= OTHER_MIN and not sells[npc .. ":" .. item] then
 				byNpc[npc] = byNpc[npc] or {}
 				table.insert(byNpc[npc], { item, math.floor(chance + 0.5) })
 				kept = kept + 1
