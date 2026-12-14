@@ -15,45 +15,92 @@ Recipe Assistant still loads without them, with those parts left out. Also
 used when installed: **Auction House Assistant** (the price moves of
 reagents), **Quest Assistant** or **TomTom** (an arrow to the waypoint).
 
-## What it does
+## What it's for
 
-The recipes you can buy, by zone and vendor:
+Levelling a profession means hunting for recipes: some vendor in some town
+sells the one you need, a mob somewhere drops another, and the trainer for
+your next rank is on the other continent. Then you need the reagents, and
+you need to know whether crafting is even worth it. Recipe Assistant shows
+all of that for your professions, nearest first, and puts a waypoint on
+whatever you click.
 
-- The minimap button: left-click opens the window, right-click the settings
-  (Options > AddOns > Recipe Assistant), drag moves it. A key for the window
-  can be set on that page or in Key Bindings.
-- Above the table, a tile for each of your professions (your skill, how many
-  recipes to learn now and later). A profession no vendor sells a recipe
-  for (Herbalism, Fishing) shows only its next rank.
-- The Recipes tab (first): the chosen profession's ranks still ahead
-  (Journeyman, Expert, Artisan: the skill each needs, who gives it, where,
-  how far), then its recipes, each once, from the lowest skill up, with
-  their cost, the nearest vendor's place and distance. The cost is the price
-  seen at a vendor's window (remembered for all your characters); till you
-  have seen it, four times what a vendor pays for it, as the old recipes go. Each column is as wide as its
-  widest text. Click a recipe: beside it, the zones
-  that sell it (their levels, how far) and there the vendors: those on your
-  continent first, then each other continent once with its zones under it.
-  In the tables, another continent's name stands for the distance.
-- With Questie installed (QuestieDB), more from its data: vendors for
-  recipes ours knows none for, and in the Recipes tab a Drop part (click its
-  head to fold it): the profession's recipes that drop; click one: beside,
-  by continent, the zones it drops in (their levels, how far) and the mobs
-  there (their levels, the drop chance where Questie has one, the nearest
-  spawn). Click
-  a zone or a mob: a waypoint. Without Questie these are simply not there.
-- The Zones tab: a table of zones, the ones with most recipes to learn now
-  first: their levels, vendors, recipes now / later / known, the distance.
-  Click a column head to sort by it. Click a zone: beside it, a section per
-  profession with its vendors and the recipes each sells.
-- Green: learn it now; red: not yet (more skill, a level or reputation);
-  grey: known. Hover a recipe for its tooltip; Shift-click links it.
-- Click a vendor (in the list or its pin on the world map): the game's map
-  pin there (arrows that follow it, Quest Assistant's or TomTom's, point
-  the way) and the map opened on its zone.
-- Pins on the world map at the vendors that sell a recipe for you.
-- The Options page: all professions or only yours, hide known recipes, map
-  pins, the minimap button.
+## How it helps
+
+### Where to buy your next recipes
+
+**The problem:** recipe vendors are scattered across the world, each sells
+a few recipes, and the game gives you no list. You find out about a recipe
+long after you could have used it.
+
+**How it's solved:** the minimap button (or a key you bind) opens a window
+with a tile for each of your professions on top: your skill and how many
+recipes you can learn now and later. Below, two ways to look:
+
+- **Recipes tab.** The chosen profession's recipes from the lowest skill
+  up, each with its cost and the nearest vendor's place and distance.
+  Click a recipe to see every zone that sells it and the vendors there,
+  your continent first. The cost is the price you saw at a vendor
+  (remembered for all your characters), or an estimate until you've seen
+  it.
+- **Ranks ahead.** On top of the Recipes tab: Journeyman, Expert, Artisan,
+  the skill each needs, the trainer, where and how far. No more hitting the
+  skill cap and wondering where the next trainer is.
+- **Zones tab.** The zones with the most recipes to learn now, first: their
+  levels, vendors, and recipes now / later / known. Click a zone to see its
+  vendors and what each sells for you. Handy when you're heading to a town
+  anyway.
+- **Colours.** Green: learn it now. Red: not yet (more skill, a level or
+  reputation). Grey: you know it.
+- **On the world map.** A pin at each vendor that has a recipe you can
+  learn now. Hover it for the recipes, click it for a waypoint.
+
+### Recipes that drop
+
+**The problem:** some recipes are never sold, only dropped, and you don't
+know by whom or where.
+
+**How it's solved** (needs Questie): a Drop part in the Recipes tab lists
+the profession's recipes that drop. Click one for the zones it drops in and
+the mobs there: their levels, the drop chance, the nearest spawn. Click a
+zone or a mob for a waypoint.
+
+### Where reagents come from
+
+**The problem:** a recipe wants an item you've never seen. Is it sold, do
+you gather it, which mobs drop it?
+
+**How it's solved** (needs Questie): the item's tooltip gets a line or two
+on where it comes from. If it's sold, the nearest vendor who always has it.
+If not, where it's gathered, who drops it, or the quest that gives it.
+**Alt-click** the item for a waypoint, and dots on the map at every place
+it comes from: the vendor, the herb or ore nodes, or the mobs that drop it.
+Alt-click again, or right-click a dot, and the dots go.
+
+### What's worth farming and crafting
+
+**The problem:** you don't know which drops in a zone are worth farming,
+or whether a craft makes gold or loses it.
+
+**How it's solved** (needs Auctionator for prices):
+
+- **Farm tab.** For your gathering professions: the reagents you can get
+  in a zone, with their auction price, whether the price is moving (with
+  Auction House Assistant), how many you have and the mobs that drop them.
+- **Craft tab.** Your learned recipes (open your profession window once so
+  it knows them) with what one costs to make (the
+  reagents at auction price, or at the vendor's when a vendor always has
+  them), what it sells for after the auction house's 5% cut, and the
+  profit. The best ones first.
+
+### Getting there
+
+Click a vendor, a zone or a mob anywhere in the window or on the map: the
+game's own map pin goes there and the map opens on that zone. With Quest
+Assistant or TomTom, an arrow points the way.
+
+The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
+professions or only yours, hides known recipes, and turns the map pins and
+the minimap button on or off.
 
 ## Updating the data
 
