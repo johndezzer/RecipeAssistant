@@ -7,7 +7,7 @@
 ## OptionalDeps: QuestieDB
 ## SavedVariablesPerCharacter: RecipeAssistantDB
 ## X-Category: Professions
-## X-License: MIT; Data/Drops.lua GPL-3.0 (from forever-db)
+## X-License: MIT; Data/Drops.lua and Data/OtherDrops.lua GPL-3.0 (from forever-db)
 ## X-Credits: Mob drops and chances of WoW Forever from forever-db by Fatedfr (GPL-3.0; Drop Tables contributors, QuestieDB, VMaNGOS, cMaNGOS, pfQuest, AllTheThings), see LICENSE-ForeverDB/. Recipe and vendor data from What's Training? by Sveng (MIT), see LICENSE-WhatsTraining.txt. Minimap button: LibDataBroker-1.1, LibDBIcon-1.0 (in libs/). Levels of Forever's own zones: Zone Info: Forever by Vaniron. Reagent sources (vendors, drops, spawns) read from QuestieDB when it is installed.
 ## IconTexture: Interface\Icons\Trade_BlackSmithing
 
@@ -30,6 +30,7 @@ Core.lua
 Data\GatherNodes.lua
 Data\ClothMobs.lua
 Data\Drops.lua
+Data\OtherDrops.lua
 Data\FishZones.lua
 Data\NodeSkill.lua
 Reagents.lua

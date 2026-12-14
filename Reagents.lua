@@ -16,6 +16,7 @@ ns.Reagents = R
 local T = {
 	VENDOR = "Vendor",
 	AUCTION = "Auction",
+	OTHER_DROPS = "Other drops",
 	GATHER = "Gather",
 	DROP = "Drop",
 	PER_KILL = "Per kill",
@@ -1497,7 +1498,7 @@ end
 local LOOT_HEADS = { { "name", "Drop" }, { "rate", "Chance" }, { "price", "Price" }, { "trend", "Trend" } }
 -- the table: its columns as the item tooltips' (user, 2026-12-13: "a table,
 -- thin borders: the name apart, the price apart, the trend apart")
-local function LootTable(list, perKill)
+local function LootTable(list, perKill, title)
 	local rows = {}
 	for i = 1, math.min(LOOT_LINES, #list) do
 		local e = list[i]
@@ -1516,9 +1517,29 @@ local function LootTable(list, perKill)
 			local v = r[h[1]]
 			if v ~= "" and v ~= "-" then any = true break end
 		end
-		if any then heads[#heads + 1] = h end
+		if any then heads[#heads + 1] = (title and h[1] == "name") and { "name", title } or h end
 	end
 	return { heads = heads, rows = rows }
+end
+
+-- What else a mob drops (user, 2026-12-14): Data/OtherDrops.lua, forever-db's
+-- other items from mobs (not chests), 1% or more, the likeliest first; the
+-- auction's price, else the vendor's.
+function R.OtherLoot(npc)
+	local d = ns.OtherDrops and ns.OtherDrops[npc]
+	if not d then return nil end
+	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	local list = {}
+	for i = 1, #d - 1, 2 do
+		local item = d[i]
+		local price = AhPrice(item)
+		if not price and info then
+			local sell = select(11, info(item))
+			price = type(sell) == "number" and sell > 0 and sell or nil
+		end
+		list[#list + 1] = { item = item, chance = d[i + 1] / 100, price = price, trend = AhTrend(item) }
+	end
+	return list
 end
 
 -- A mob's table at the end of its own tooltip, under its name, level and
@@ -1534,10 +1555,16 @@ local function OnTooltipUnit(tip)
 	if not unit or UnitIsPlayer(unit) or (UnitIsFriend and UnitIsFriend("player", unit)) then return end
 	local guid = UnitGUID(unit)
 	if type(guid) ~= "string" or strsplit("-", guid) ~= "Creature" then return end
-	local list, perKill = R.MobLoot(tonumber((select(6, strsplit("-", guid)))))
-	if not (list and list[1]) then return end
+	local npc = tonumber((select(6, strsplit("-", guid))))
+	local list, perKill = R.MobLoot(npc)
+	local other = R.OtherLoot(npc)
+	local tables = {}
+	if list and list[1] then tables[#tables + 1] = LootTable(list, perKill) end
+	-- the rest it drops, under a gap, in a table of its own
+	if other and other[1] then tables[#tables + 1] = LootTable(other, nil, T.OTHER_DROPS) end
+	if not tables[1] then return end
 	tip.raMob = guid
-	R.DrawLoot(tip, LootTable(list, perKill))
+	R.DrawLoot(tip, unpack(tables))
 end
 
 local function MobWanted()
@@ -1625,19 +1652,26 @@ local function MobAltUp()
 end
 
 -- The table drawn at the tooltip's end, under a thin gap.
-function R.DrawLoot(tip, t)
+-- One table or more, one under another, each under a thin gap, all as
+-- wide as the widest (a mob's: its profession drops, then the rest).
+function R.DrawLoot(tip, ...)
+	local ts = { ... }
 	do
 		Pool(tip)
-		tip:AddLine(" ")
-		Thin(tip, tip:NumLines())
-		local first = tip:NumLines() + 1
-		for _ = 0, #t.rows do tip:AddLine(" ") end
+		local firsts = {}
+		for k, t in ipairs(ts) do
+			tip:AddLine(" ")
+			Thin(tip, tip:NumLines())
+			firsts[k] = tip:NumLines() + 1
+			for _ = 0, #t.rows do tip:AddLine(" ") end
+		end
 		-- the last line not blank: the tooltip leaves blank lines at its end
 		-- out of its height, and cut the table (user, 2026-12-13)
 		tip:AddLine("\194\160")
 		Thin(tip, tip:NumLines())
 		tip:Show()
-		local need = Measure(tip, t)
+		local need = 0
+		for _, t in ipairs(ts) do need = math.max(need, Measure(tip, t)) end
 		local left = _G[tip:GetName() .. "TextLeft1"]
 		local inset = left and left:GetLeft() and tip:GetLeft() and (left:GetLeft() - tip:GetLeft()) or 10
 		if tip.SetMinimumWidth then
@@ -1648,7 +1682,7 @@ function R.DrawLoot(tip, t)
 		if tip:GetWidth() < need + inset * 2 then tip:SetWidth(need + inset * 2) end
 		tip.raStale = false
 		Opaque(tip)
-		Place(tip, t, first, tip:GetWidth() - inset * 2, PADX)
+		for k, t in ipairs(ts) do Place(tip, t, firsts[k], tip:GetWidth() - inset * 2, PADX) end
 	end
 end
 R.LootTable = LootTable
@@ -1849,6 +1883,56 @@ function R.ZoneItems(map)
 	table.sort(out, function(a, b)
 		if (a.chance ~= nil) ~= (b.chance ~= nil) then return a.chance ~= nil end
 		if a.chance and a.chance ~= b.chance then return a.chance > b.chance end
+		if (a.price or -1) ~= (b.price or -1) then return (a.price or -1) > (b.price or -1) end
+		return a.item < b.item
+	end)
+	return out
+end
+
+-- The rest that drops in a zone (user, 2026-12-14: the map's list, a
+-- second part under the profession drops): Data/OtherDrops.lua's items of
+-- the mobs there that are not friendly to you, each with its best chance,
+-- its price (the auction's, else the vendor's), its mobs.
+local otherByMap
+function R.ZoneOther(map)
+	if not otherByMap then
+		otherByMap = {}
+		local zones, more = ns.DropZones or {}, ns.OtherDropZones or {}
+		for npc in pairs(ns.OtherDrops or {}) do
+			for _, m in ipairs(zones[npc] or more[npc] or {}) do
+				otherByMap[m] = otherByMap[m] or {}
+				table.insert(otherByMap[m], npc)
+			end
+		end
+	end
+	local f = UnitFactionGroup and UnitFactionGroup("player")
+	local mine = f == "Horde" and "H" or f == "Alliance" and "A" or nil
+	local byItem, out = {}, {}
+	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	for _, npc in ipairs(otherByMap[map] or {}) do
+		local friend = mine and Get("Npc", "friendlyToFaction", npc)
+		if not (type(friend) == "string" and friend:find(mine, 1, true)) then
+			local d = ns.OtherDrops[npc]
+			for i = 1, #d - 1, 2 do
+				local item, c = d[i], d[i + 1] / 100
+				local e = byItem[item]
+				if not e then
+					local price = AhPrice(item)
+					if not price and info then
+						local sell = select(11, info(item))
+						price = type(sell) == "number" and sell > 0 and sell or nil
+					end
+					e = { item = item, mobs = {}, price = price, trend = AhTrend(item) }
+					byItem[item] = e
+					out[#out + 1] = e
+				end
+				e.mobs[#e.mobs + 1] = npc
+				if not e.chance or c > e.chance then e.chance = c end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.chance ~= b.chance then return a.chance > b.chance end
 		if (a.price or -1) ~= (b.price or -1) then return (a.price or -1) > (b.price or -1) end
 		return a.item < b.item
 	end)
