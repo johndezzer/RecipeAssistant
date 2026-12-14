@@ -148,6 +148,8 @@ if provider then
 
 	function provider:RefreshAllData()
 		self:RemoveAllData()
+		-- no recipe vendor marks on any map (user, 2026-12-14)
+		if true then return end
 		if not (RA.db and RA.db.mapPins) then return end
 		local map = self:GetMap()
 		local mapID = map:GetMapID()
