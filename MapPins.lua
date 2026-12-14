@@ -152,6 +152,11 @@ if provider then
 		local map = self:GetMap()
 		local mapID = map:GetMapID()
 		if not mapID then return end
+		-- zone maps only: on the continent and the world they were spam
+		-- (user, 2026-12-14)
+		local info = C_Map.GetMapInfo(mapID)
+		local ZONE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+		if not (info and info.mapType and info.mapType >= ZONE) then return end
 		local opts = ns.UI and ns.UI.Options and ns.UI.Options() or {}
 		local zones = RA.BuildZones({ all = opts.all, hideKnown = true })
 		local placed = {}
