@@ -1294,10 +1294,11 @@ end
 -- What you killed and what it dropped (user, 2026-12-13: "count it
 -- ourselves, by what was killed and what dropped"): a kill when the combat
 -- log says you or your pet dealt its death; a drop when you loot that
--- corpse. Only profession items are kept. RecipeAssistantLoot[npc] =
+-- corpse or roll on its item. Quest items are not kept. RecipeAssistantLoot[npc] =
 -- { k = kills, [item] = corpses it was on }.
 local OWN_MIN = 5   -- kills before your own chance is shown
 local killed, counted = {}, {}   -- this session: guid -> npc; guid..item -> true
+local lastKill   -- { guid, npc, at }: the kill a loot roll is put down to
 local zonesIndexed = false
 local lootByMap = {}
 local function Own()
@@ -1325,9 +1326,35 @@ local function OnKill()
 	local npc = NpcOf(dst)
 	if not npc or killed[dst] then return end
 	killed[dst] = npc
+	lastKill = { guid = dst, npc = npc, at = GetTime() }
 	local d = Own()[npc]
 	if not d then d = { k = 0 } Own()[npc] = d end
 	d.k = d.k + 1
+end
+
+-- One item seen on one corpse: counted once. Every item but quest items
+-- (user, 2026-12-14: "it does not add what dropped"): the profession ones
+-- to the mob's table and the map, the others to its other drops.
+local function Seen(guid, npc, item)
+	if counted[guid .. ":" .. item] then return end
+	if not Instant then return end
+	local classID = select(6, Instant(item))
+	if classID == nil or classID == 12 then return end
+	counted[guid .. ":" .. item] = true
+	local d = Own()[npc]
+	d[item] = (d[item] or 0) + 1
+	if not (classID == 7 or classID == 9) then return end
+	-- a mob or a drop our data had not: on the map from now
+	local new = not loot[npc]
+	AddLoot(npc, item, nil)
+	if new and zonesIndexed then
+		local area = Get("Npc", "zoneID", npc)
+		local map = area and MapOf(area)
+		if map then
+			lootByMap[map] = lootByMap[map] or {}
+			table.insert(lootByMap[map], npc)
+		end
+	end
 end
 
 local function OnLoot()
@@ -1335,32 +1362,31 @@ local function OnLoot()
 	for slot = 1, GetNumLootItems() do
 		local link = GetLootSlotLink and GetLootSlotLink(slot)
 		local item = link and tonumber(link:match("item:(%d+)"))
-		if item and ProfItem(item) then
+		if item then
 			local src = { GetLootSourceInfo(slot) }
 			for k = 1, #src, 2 do
 				local guid = src[k]
 				local npc = killed[guid]
-				if npc and not counted[guid .. ":" .. item] then
-					counted[guid .. ":" .. item] = true
-					local d = Own()[npc]
-					d[item] = (d[item] or 0) + 1
-					-- a mob or a drop our data had not: on the map from now
-					local new = not loot[npc]
-					AddLoot(npc, item, nil)
-					if new and zonesIndexed then
-						local area = Get("Npc", "zoneID", npc)
-						local map = area and MapOf(area)
-						if map then
-							lootByMap[map] = lootByMap[map] or {}
-							table.insert(lootByMap[map], npc)
-						end
-					end
-				end
+				if npc then Seen(guid, npc, item) end
 			end
 		end
 	end
 end
-R.OnKill, R.OnLoot = OnKill, OnLoot
+
+-- A roll on an item (group loot): the corpse is not ours to open, so no
+-- loot window; it is put down to the dead mob you target, else to your
+-- last kill of the last minute (user, 2026-12-14: Tigerseye rolled on a
+-- Pyrewood Leatherworker looted by another).
+local function OnRoll(rollID)
+	local link = GetLootRollItemLink and GetLootRollItemLink(rollID)
+	local item = link and tonumber(link:match("item:(%d+)"))
+	if not item then return end
+	local guid = UnitExists("target") and UnitIsDead("target") and UnitGUID("target")
+	local npc = guid and killed[guid]
+	if not npc and lastKill and GetTime() - lastKill.at < 60 then guid, npc = lastKill.guid, lastKill.npc end
+	if npc then Seen(guid, npc, item) end
+end
+R.OnKill, R.OnLoot, R.OnRoll = OnKill, OnLoot, OnRoll
 
 -- each mob with loot by the map of its zone, once, a little at a time
 -- Each mob put in its zone once; a call does the ones not yet in, then
@@ -1463,7 +1489,9 @@ function R.MobLoot(npc)
 	local list, perKill = {}, 0
 	for item, chance in pairs(t) do
 		local own = not chance and OwnChance(npc, item)
+		local mine = Own()[npc]
 		local e = { item = item, chance = chance or own or nil, own = own and true, price = AhPrice(item),
+			seen = mine and (mine[item] or 0) > 0,
 			trend = AhTrend(item),
 			reagent = Instant and select(6, Instant(item)) == 7 }
 		if e.reagent and e.chance and e.price then perKill = perKill + e.chance / 100 * e.price * AH_CUT end
@@ -1500,12 +1528,12 @@ local LOOT_HEADS = { { "name", "Drop" }, { "rate", "Chance" }, { "price", "Price
 -- thin borders: the name apart, the price apart, the trend apart")
 local function LootTable(list, perKill, title)
 	local rows = {}
-	for i = 1, math.min(LOOT_LINES, #list) do
-		local e = list[i]
-		rows[i] = { name = ItemLabel(e.item),
+	-- the likeliest few, and every one you saw drop (user, 2026-12-14)
+	for i, e in ipairs(list) do
+		if i <= LOOT_LINES or e.seen then rows[#rows + 1] = { name = ItemLabel(e.item),
 			-- yours marked *; none known: a dash
 			rate = e.chance and (R.Percent(e.chance) .. (e.own and "*" or "")) or "-",
-			price = e.price and Coins(e.price) or "", trend = TrendText(e.trend) }
+			price = e.price and Coins(e.price) or "", trend = TrendText(e.trend) } end
 	end
 	-- no "per kill" row (user, 2026-12-13: not needed); the map's coin says it
 	-- a column none of its rows has is left out; a dash (no chance known)
@@ -1540,6 +1568,39 @@ function R.OtherLoot(npc)
 		list[#list + 1] = { item = item, chance = d[i + 1] / 100, price = price, trend = AhTrend(item) }
 	end
 	return list
+end
+local DataOther = R.OtherLoot
+
+-- and what you saw it drop that the data has not, your chance after
+-- enough kills, a dash before
+function R.OtherLoot(npc)
+	local list = DataOther(npc) or {}
+	local mine = Own()[npc]
+	if mine then
+		local have = {}
+		for _, e in ipairs(list) do
+			have[e.item] = true
+			if (mine[e.item] or 0) > 0 then e.seen = true end
+		end
+		local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+		for item, n in pairs(mine) do
+			if type(item) == "number" and n > 0 and not have[item] and not ProfItem(item) then
+				local price = AhPrice(item)
+				if not price and info then
+					local sell = select(11, info(item))
+					price = type(sell) == "number" and sell > 0 and sell or nil
+				end
+				local own = OwnChance(npc, item)
+				list[#list + 1] = { item = item, chance = own, own = own and true, seen = true, price = price,
+					trend = AhTrend(item) }
+			end
+		end
+		table.sort(list, function(a, b)
+			if (a.chance or -1) ~= (b.chance or -1) then return (a.chance or -1) > (b.chance or -1) end
+			return a.item < b.item
+		end)
+	end
+	return list[1] and list or nil
 end
 
 -- A mob's table at the end of its own tooltip, under its name, level and
@@ -2225,6 +2286,7 @@ end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_HEALTH", "target")
 else pcall(ev.RegisterEvent, ev, "UNIT_HEALTH") end
 pcall(ev.RegisterEvent, ev, "LOOT_OPENED")
+pcall(ev.RegisterEvent, ev, "START_LOOT_ROLL")
 pcall(ev.RegisterEvent, ev, "MODIFIER_STATE_CHANGED")
 ev:SetScript("OnEvent", function(_, event, unit, ...)
 	if event == "UNIT_HEALTH" then
@@ -2232,6 +2294,9 @@ ev:SetScript("OnEvent", function(_, event, unit, ...)
 		return
 	elseif event == "LOOT_OPENED" then
 		OnLoot()
+		return
+	elseif event == "START_LOOT_ROLL" then
+		OnRoll(unit)
 		return
 	end
 	if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
