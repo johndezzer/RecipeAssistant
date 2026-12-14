@@ -154,7 +154,19 @@ local function Build()
 		function() return RA.db.hideKnown end,
 		function(v) ns.UI.SetOption("hideKnown", v) end)
 
-	local controls = Heading(page, L.OPT_CONTROLS, known, 14)
+	-- The source and loot tables, without Alt where ticked (user,
+	-- 2026-12-14); every one on by default, unticked: with Alt as before.
+	local tipsHead = Heading(page, L.OPT_TIPS, known, 14)
+	local last = tipsHead
+	for _, o in ipairs({ { "tipTrade", L.OPT_TIP_TRADE }, { "tipBags", L.OPT_TIP_BAGS },
+		{ "tipMap", L.OPT_TIP_MAP }, { "tipMobs", L.OPT_TIP_MOBS } }) do
+		local key = o[1]
+		last = Check(page, o[2], last,
+			function() return RA.db[key] ~= false end,
+			function(v) RA.db[key] = v end)
+	end
+
+	local controls = Heading(page, L.OPT_CONTROLS, last, 14)
 	local keyLabel = Text(page, "GameFontHighlight")
 	keyLabel:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -12)
 	keyLabel:SetText(L.OPT_KEY)

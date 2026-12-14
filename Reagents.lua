@@ -1023,6 +1023,38 @@ local function AltOnly()
 		and not (IsControlKeyDown and IsControlKeyDown())
 end
 
+-- Without Alt where the Options say so (user, 2026-12-14: "nobody will hold
+-- Alt"): the profession window, the bags, the world map's list, the mobs.
+-- Each on by default; off, back to Alt. Elsewhere (auction house, chat
+-- links) still Alt.
+local PLACES = {
+	{ "tipTrade", { "TradeSkill", "Craft", "Profession" } },
+	{ "tipBags", { "ContainerFrame", "BankFrame" } },
+	{ "tipMap", { "RecipeAssistantMapPanel" } },
+}
+local function Always(tip)
+	local db = ns.RA and ns.RA.db
+	if not db then return false end
+	local frame = tip.GetOwner and tip:GetOwner()
+	for _ = 1, 8 do
+		if not frame then break end
+		local name = frame.GetName and frame:GetName()
+		if type(name) == "string" then
+			for _, p in ipairs(PLACES) do
+				for _, word in ipairs(p[2]) do
+					if name:find(word) then return db[p[1]] ~= false end
+				end
+			end
+		end
+		frame = frame.GetParent and frame:GetParent()
+	end
+	return false
+end
+local function MobsAlways()
+	local db = ns.RA and ns.RA.db
+	return db and db.tipMobs ~= false
+end
+
 function R.OnTooltipItem(tip, item)
 	if not (item and DB() and Relevant(tip, item)) then return end
 	local sources = Cached(item)
@@ -1031,7 +1063,7 @@ function R.OnTooltipItem(tip, item)
 	Pool(tip)
 	-- without Alt only how to see them (user, 2026-12-13: "you can't guess
 	-- Alt")
-	if not AltOnly() then
+	if not (AltOnly() or Always(tip)) then
 		tip:AddLine(GREY .. T.HOLD_ALT .. "|r", 1, 1, 1)
 		Small(tip, tip:NumLines())
 		tip:Show()
@@ -1503,7 +1535,7 @@ local function MobTip()
 	mobTip = CreateFrame("GameTooltip", "RecipeAssistantMobTip", UIParent, "GameTooltipTemplate")
 	mobTip:HookScript("OnUpdate", function(self)
 		local _, u = GameTooltip:GetUnit()
-		if not (IsAltKeyDown and IsAltKeyDown()) or not GameTooltip:IsShown()
+		if not (MobsAlways() or (IsAltKeyDown and IsAltKeyDown())) or not GameTooltip:IsShown()
 			or not u or UnitGUID(u) ~= mobGuid then
 			HideMobTable()
 		end
@@ -1685,7 +1717,8 @@ local function Hook()
 	mod:SetScript("OnEvent", function(_, _, key)
 		if key ~= "LALT" and key ~= "RALT" then return end
 		for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
-			if tip and tip:IsShown() and tip.GetItem then
+			-- shown anyway there (Always): nothing to redo
+			if tip and tip:IsShown() and tip.GetItem and not Always(tip) then
 				local link = select(2, tip:GetItem())
 				if link and Relevant(tip, ItemOf(link) or 0) then
 					local owner = tip:GetOwner()
@@ -2040,6 +2073,7 @@ ev:SetScript("OnEvent", function(_, event, unit, ...)
 		-- with Alt held, not all the time"); let go, it goes at once
 		local key, down = unit, ...
 		if key ~= "LALT" and key ~= "RALT" then return end
+		if MobsAlways() then return end -- shown without Alt (Options)
 		if down ~= 1 then HideMobTable() return end
 		if not GameTooltip:IsShown() then return end
 		local _, u = GameTooltip:GetUnit()
@@ -2050,7 +2084,7 @@ ev:SetScript("OnEvent", function(_, event, unit, ...)
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then
 		Learn("mouseover")
 		HideMobTable()
-		if not (IsAltKeyDown and IsAltKeyDown()) then return end
+		if not (MobsAlways() or (IsAltKeyDown and IsAltKeyDown())) then return end
 		C_Timer.After(0, function()
 			if not GameTooltip:IsShown() then return end
 			local _, u = GameTooltip:GetUnit()
