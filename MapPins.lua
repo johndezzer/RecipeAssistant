@@ -314,13 +314,17 @@ end
 -- Rows clicked: their dots stay, each click adding one, a second click on
 -- the same row taking it off; the mouse on a row: its dots till it leaves
 -- (user, 2026-12-14: "hover shows while held, a click adds, hovered and
--- not clicked: gone"). Dots cleared on the map (right-click) or put there
--- by an Alt-click start the pinned ones afresh.
-local pinned, pinnedDots = {}, nil
-local function Pinned()
-	local M = ns.ReagentMap
-	if pinnedDots and not (M and M.Dots and M.Dots() == pinnedDots) then pinned, pinnedDots = {}, nil end
-	return pinned
+-- not clicked: gone"). A right-click on a row lets all of them go (user,
+-- 2026-12-14: "how to take the whole bunch off"); so does a right-click on
+-- a dot, or other dots put on the map (an Alt-click).
+local pinned = {}
+local function Pinned() return pinned end
+if ns.ReagentMap then
+	ns.ReagentMap.OnReplace = function()
+		if #pinned == 0 then return end
+		pinned = {}
+		if panel and panel:IsShown() then pcall(Pins.PanelRefresh) end
+	end
 end
 
 local function ShowPinned()
@@ -332,12 +336,10 @@ local function ShowPinned()
 		names[#names + 1] = R.ItemLabel(p.item)
 	end
 	if #dots == 0 then
-		pinnedDots = nil
-		if M.Dots and M.Dots() and not (M.Item and M.Item()) then M.Clear() end
+		if M.Dots and M.Dots() and not (M.Item and M.Item()) then M.Clear(true) end
 		return
 	end
-	M.ShowDots(table.concat(names, ", "), "drop", dots)
-	pinnedDots = M.Dots and M.Dots()
+	M.ShowDots(table.concat(names, ", "), "drop", dots, true)
 end
 
 local function TogglePin(e)
@@ -396,11 +398,16 @@ local function PanelRow(sec, i)
 		local M = ns.ReagentMap
 		if M and M.Unpeek then M.Unpeek() end
 	end)
-	row:SetScript("OnClick", function(self)
-		if not self.e then return end
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(self, button)
 		local M = ns.ReagentMap
 		if M and M.Unpeek then M.Unpeek() end
-		TogglePin(self.e)
+		if button == "RightButton" then
+			pinned = {}
+			ShowPinned()
+		elseif self.e then
+			TogglePin(self.e)
+		end
 		Pins.PanelRefresh()
 	end)
 	sec.rows[i] = row

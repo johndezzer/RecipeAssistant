@@ -220,6 +220,7 @@ function M.Show(item, s)
 			end
 		end
 		mark = { item = item, kind = s.kind, title = ItemName(item), dots = dots }
+		if M.OnReplace then M.OnReplace() end
 		print(("|cffffd100%s|r: %s"):format(RA.TITLE, T.SHOWN:format(mark.title or ("item " .. item))))
 		Refresh()
 		return
@@ -238,19 +239,25 @@ function M.Show(item, s)
 		end
 	end
 	mark = { item = item, kind = s.kind, title = ItemName(item), dots = dots }
+	if M.OnReplace then M.OnReplace() end
 	print(("|cffffd100%s|r: %s"):format(RA.TITLE, T.SHOWN:format(mark.title or ("item " .. item))))
 	Refresh()
 end
 
 -- Any dots, as { { map, x, y, name, levels } }: a dropped recipe's mobs
 -- (UI.lua). No chat line; the map opens with them.
-function M.ShowDots(title, kind, dots)
+-- list: the map list's kept rows (MapPins.lua), which are not dropped by it
+function M.ShowDots(title, kind, dots, list)
 	mark = { kind = kind, title = title, dots = dots }
+	if not list and M.OnReplace then M.OnReplace() end
 	Refresh()
 end
 
-function M.Clear()
+-- M.OnReplace (set by MapPins.lua): told when other dots take the map's or
+-- the dots are cleared, so the list's kept rows are let go
+function M.Clear(list)
 	mark = nil
+	if not list and M.OnReplace then M.OnReplace() end
 	Refresh()
 end
 
