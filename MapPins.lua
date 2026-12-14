@@ -528,6 +528,12 @@ local SidePanel
 function Pins.PanelRefresh(mapID)
 	panelMap = mapID or panelMap
 	if laying then return end
+	-- the list closed: nothing counted (2026-12-14: counting on every
+	-- map open, list shut, is the likely reason Questie's "!" went missing)
+	if not (RA.db and RA.db.mapPanel) then
+		if tabButton and SidePanel and SidePanel() then tabButton:Show() end
+		return
+	end
 	local R = ns.Reagents
 	local la = (R and R.ZoneItems and panelMap) and R.ZoneItems(panelMap) or {}
 	local lb = (R and R.ZoneOther and panelMap) and R.ZoneOther(panelMap) or {}
