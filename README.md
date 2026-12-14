@@ -51,8 +51,6 @@ recipes you can learn now and later. Below, two ways to look:
   anyway.
 - **Colours.** Green: learn it now. Red: not yet (more skill, a level or
   reputation). Grey: you know it.
-- **On the world map.** A pin at each vendor that has a recipe you can
-  learn now. Hover it for the recipes, click it for a waypoint.
 
 ### Recipes that drop
 
@@ -103,8 +101,8 @@ game's own map pin goes there and the map opens on that zone. With Quest
 Assistant or TomTom, an arrow points the way.
 
 The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
-professions or only yours, hides known recipes, and turns the map pins and
-the minimap button on or off. It also chooses where the source and loot
+professions or only yours, hides known recipes, and turns the world map's list
+and the minimap button on or off. It also chooses where the source and loot
 tables show without holding Alt: the profession window, the bags, the world
 map's list and the mobs (all on at first; untick one and Alt shows it there).
 
