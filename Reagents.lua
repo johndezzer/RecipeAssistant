@@ -15,6 +15,7 @@ ns.Reagents = R
 
 local T = {
 	VENDOR = "Vendor",
+	AUCTION = "Auction",
 	GATHER = "Gather",
 	DROP = "Drop",
 	PER_KILL = "Per kill",
@@ -1558,16 +1559,61 @@ local function DrawMob()
 end
 local function DrawMobSoon() C_Timer.After(0, DrawMob) end
 
+-- A herb or vein under the mouse: what one of its herb or ore brings, at a
+-- vendor and on the auction (user, 2026-12-14). The node's name (QuestieDB's,
+-- as the game's tooltip shows it) to the item, made once QuestieDB is there.
+local nodeItem
+local function NodeItem(name)
+	if not nodeItem then
+		local map, any = {}, false
+		for item in pairs(ns.NodeSkill or {}) do
+			for _, obj in ipairs(ns.GatherNodes and ns.GatherNodes[item] or {}) do
+				local n = Get("Object", "name", obj)
+				if n then
+					any = true
+					if not map[n] then map[n] = item end
+				end
+			end
+		end
+		if not any then return nil end   -- QuestieDB not ready: try again later
+		nodeItem = map
+	end
+	return nodeItem[name]
+end
+
+local function DrawNode()
+	local tip = GameTooltip
+	-- the world's: owned by UIParent (a map pin's, a list row's are not)
+	if not tip:IsShown() or tip.raNode or tip:GetUnit() or tip:GetOwner() ~= UIParent then return end
+	if tip.GetItem and tip:GetItem() then return end
+	local first = _G.GameTooltipTextLeft1
+	local item = first and NodeItem(first:GetText())
+	if not item then return end
+	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	local sell = info and select(11, info(item))
+	if sell == nil and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(item) end
+	local ah = AhPrice(item)
+	sell = type(sell) == "number" and sell > 0 and sell or nil
+	if not (sell or ah) then return end
+	tip.raNode = item
+	if sell then tip:AddDoubleLine(T.VENDOR, Coins(sell), 1, 0.82, 0, 1, 1, 1) end
+	if ah then tip:AddDoubleLine(T.AUCTION, Coins(ah), 1, 0.82, 0, 1, 1, 1) end
+	tip:Show()
+end
+local function DrawNodeSoon() C_Timer.After(0, function() pcall(DrawNode) end) end
+
 -- The tooltip set again (another mob, or the game's refresh): drawn anew a
 -- frame later. Not a post-call into the game's unit tooltip code: that
 -- tainted it (see Hook).
 local function HookMobTooltip()
 	Pool(GameTooltip)
 	GameTooltip:HookScript("OnTooltipCleared", function(self)
-		self.raMob = nil
+		self.raMob, self.raNode = nil, nil
 		DrawMobSoon()
+		DrawNodeSoon()
 	end)
-	GameTooltip:HookScript("OnHide", function(self) self.raMob = nil end)
+	GameTooltip:HookScript("OnShow", DrawNodeSoon)
+	GameTooltip:HookScript("OnHide", function(self) self.raMob, self.raNode = nil, nil end)
 end
 
 -- Alt let go with the table shown by Alt: the tooltip set again, without it.
