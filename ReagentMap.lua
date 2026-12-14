@@ -159,13 +159,7 @@ if provider then
 	end
 
 	-- only the dots of the map you look at: a continent shows none
-	local Draw
-	-- an error here must not stop the map's other layers (Questie's marks)
 	function provider:RefreshAllData()
-		local ok, err = pcall(Draw, self)
-		if not ok then geterrorhandler()(err) end
-	end
-	function Draw(self)
 		self:RemoveAllData()
 		local map = self:GetMap()
 		local mapID = map:GetMapID()
