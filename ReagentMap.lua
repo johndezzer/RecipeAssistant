@@ -20,6 +20,9 @@ local T = {
 }
 
 local mark   -- { item, kind, title, dots = { { map, x, y, name, levels } } }
+-- the map list's row under the mouse: its dots while it is there, over the
+-- marked ones (user, 2026-12-14: "hover shows them while held")
+local peek   -- { kind, title, dots }
 
 RecipeAssistantReagentPinMixin = CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {}
 
@@ -28,8 +31,9 @@ function RecipeAssistantReagentPinMixin:OnLoad()
 	if self.SetScalingLimits then self:SetScalingLimits(1, 1.0, 1.25) end
 end
 
-function RecipeAssistantReagentPinMixin:OnAcquired(dot, kind)
+function RecipeAssistantReagentPinMixin:OnAcquired(dot, kind, title)
 	self.dot = dot
+	self.title = title
 	self:SetPosition(dot[2] / 100, dot[3] / 100)
 	local c = dot[6] or COLOR[kind] or COLOR.drop
 	self.Dot:SetVertexColor(c[1], c[2], c[3])
@@ -37,11 +41,12 @@ end
 
 function RecipeAssistantReagentPinMixin:OnMouseEnter()
 	local d = self.dot
-	if not (d and mark) then return end
+	if not d then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(d[4] or "?", 1, 0.82, 0)
 	if d[5] and d[5] ~= "" then GameTooltip:AddLine(d[5], 0.8, 0.8, 0.8) end
-	if mark.title then GameTooltip:AddLine(mark.title, 1, 1, 1) end
+	local title = self.title or (mark and mark.title)
+	if title then GameTooltip:AddLine(title, 1, 1, 1) end
 	GameTooltip:AddLine(T.GO, 0.5, 0.8, 1)
 	GameTooltip:AddLine(T.CLEAR, 0.5, 0.8, 1)
 	GameTooltip:Show()
@@ -156,9 +161,14 @@ if provider then
 	-- only the dots of the map you look at: a continent shows none
 	function provider:RefreshAllData()
 		self:RemoveAllData()
-		if not mark then return end
 		local map = self:GetMap()
 		local mapID = map:GetMapID()
+		if peek then
+			for _, d in ipairs(peek.dots) do
+				if d[1] == mapID then map:AcquirePin(TEMPLATE, d, peek.kind, peek.title) end
+			end
+		end
+		if not mark then return end
 		HideMarker(map)
 		-- the marker's own layer may draw after ours
 		if C_Timer and C_Timer.After then C_Timer.After(0, function() HideMarker(map) end) end
@@ -167,12 +177,12 @@ if provider then
 				if c.map == mapID then map:AcquirePin(AREA, c) end
 			end
 			for _, c in ipairs(mark.camps) do
-				if c.map == mapID then map:AcquirePin(TEMPLATE, { c.map, c.x, c.y, c.names }, mark.kind) end
+				if c.map == mapID then map:AcquirePin(TEMPLATE, { c.map, c.x, c.y, c.names }, mark.kind, mark.title) end
 			end
 			return
 		end
 		for _, d in ipairs(mark.dots) do
-			if d[1] == mapID then map:AcquirePin(TEMPLATE, d, mark.kind) end
+			if d[1] == mapID then map:AcquirePin(TEMPLATE, d, mark.kind, mark.title) end
 		end
 	end
 end
@@ -241,6 +251,18 @@ end
 
 function M.Clear()
 	mark = nil
+	Refresh()
+end
+
+-- dots for as long as the mouse is on a row; Unpeek takes them away
+function M.Peek(title, kind, dots)
+	peek = { kind = kind, title = title, dots = dots }
+	Refresh()
+end
+
+function M.Unpeek()
+	if not peek then return end
+	peek = nil
 	Refresh()
 end
 

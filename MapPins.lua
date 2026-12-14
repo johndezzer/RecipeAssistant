@@ -297,8 +297,7 @@ local function PlaceTab()
 end
 
 local function RowDots(e)
-	local R, M = ns.Reagents, ns.ReagentMap
-	if not (R and M and M.ShowDots) then return end
+	local R = ns.Reagents
 	local dots = {}
 	for i, npc in ipairs(e.mobs) do
 		local name = R.Get("Npc", "name", npc)
@@ -309,7 +308,54 @@ local function RowDots(e)
 			end
 		end
 	end
-	M.ShowDots(R.ItemLabel(e.item), "drop", dots)
+	return dots
+end
+
+-- Rows clicked: their dots stay, each click adding one, a second click on
+-- the same row taking it off; the mouse on a row: its dots till it leaves
+-- (user, 2026-12-14: "hover shows while held, a click adds, hovered and
+-- not clicked: gone"). Dots cleared on the map (right-click) or put there
+-- by an Alt-click start the pinned ones afresh.
+local pinned, pinnedDots = {}, nil
+local function Pinned()
+	local M = ns.ReagentMap
+	if pinnedDots and not (M and M.Dots and M.Dots() == pinnedDots) then pinned, pinnedDots = {}, nil end
+	return pinned
+end
+
+local function ShowPinned()
+	local M, R = ns.ReagentMap, ns.Reagents
+	if not (M and M.ShowDots and M.Clear) then return end
+	local dots, names = {}, {}
+	for _, p in ipairs(pinned) do
+		for _, d in ipairs(p.dots) do dots[#dots + 1] = d end
+		names[#names + 1] = R.ItemLabel(p.item)
+	end
+	if #dots == 0 then
+		pinnedDots = nil
+		if M.Dots and M.Dots() and not (M.Item and M.Item()) then M.Clear() end
+		return
+	end
+	M.ShowDots(table.concat(names, ", "), "drop", dots)
+	pinnedDots = M.Dots and M.Dots()
+end
+
+local function TogglePin(e)
+	local list = Pinned()
+	for i, p in ipairs(list) do
+		if p.item == e.item then
+			table.remove(list, i)
+			ShowPinned()
+			return
+		end
+	end
+	list[#list + 1] = { item = e.item, dots = RowDots(e) }
+	ShowPinned()
+end
+
+local function IsPinned(item)
+	for _, p in ipairs(Pinned()) do if p.item == item then return true end end
+	return false
 end
 
 local function PanelRow(sec, i)
@@ -331,13 +377,32 @@ local function PanelRow(sec, i)
 	stripe:SetAllPoints()
 	stripe:SetColorTexture(1, 1, 1, 0.03)
 	row.stripe = stripe
+	local on = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+	on:SetAllPoints()
+	on:SetColorTexture(1, 0.82, 0, 0.14)
+	on:Hide()
+	row.on = on
 	row:SetScript("OnEnter", function(self)
-		if self.e then RowDots(self.e) end
+		local M, R = ns.ReagentMap, ns.Reagents
+		if self.e and M and M.Peek and not IsPinned(self.e.item) then
+			M.Peek(R.ItemLabel(self.e.item), "drop", RowDots(self.e))
+		end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		if self.e and GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.e.item) end
 		GameTooltip:Show()
 	end)
-	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+		local M = ns.ReagentMap
+		if M and M.Unpeek then M.Unpeek() end
+	end)
+	row:SetScript("OnClick", function(self)
+		if not self.e then return end
+		local M = ns.ReagentMap
+		if M and M.Unpeek then M.Unpeek() end
+		TogglePin(self.e)
+		Pins.PanelRefresh()
+	end)
 	sec.rows[i] = row
 	return row
 end
@@ -398,6 +463,7 @@ local function Fill(sec, list, w)
 		row:SetPoint("TOPLEFT", 0, -(i - 1) * PANEL_ROW)
 		row:SetPoint("RIGHT", sec.content, "RIGHT")
 		row.stripe:SetShown(i % 2 == 0)
+		row.on:SetShown(IsPinned(e.item))
 		row.cells.name:SetText(R.ItemLabel(e.item))
 		row.cells.rate:SetText(e.chance and (R.Percent(e.chance) .. (e.own and "*" or "")) or "-")
 		row.cells.price:SetText(e.price and R.Coins(e.price) or "")
@@ -579,7 +645,7 @@ local function BuildPanel()
 	panel:SetScript("OnHide", function()
 		if tabButton then tabButton:SetChecked(false) end
 		local M = ns.ReagentMap
-		if M and M.Item and not M.Item() and M.Clear then M.Clear() end
+		if M and M.Unpeek then M.Unpeek() end
 	end)
 	panel:Hide()
 end
