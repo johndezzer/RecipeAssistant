@@ -245,3 +245,26 @@ function M.Clear()
 end
 
 M.Dots = function() return mark and mark.dots end
+
+-- The map sets each pin's right-click pass-through when it places it
+-- (SetPassThroughButtons), which the game blocks in combat for an addon's
+-- pin: "ADDON_ACTION_BLOCKED ... (in combat)" (user, 2026-12-14). In combat
+-- ours skip it: a right-click on one of them then does not zoom the map out.
+-- All four kinds; MapPins.lua's mixins are made after this file, so a frame
+-- later (before any map can be opened).
+local function NoPassInCombat(mixin)
+	if type(mixin) ~= "table" or mixin.raNoPass then return end
+	mixin.raNoPass = true
+	mixin.CheckMouseButtonPassthrough = function(self, ...)
+		if InCombatLockdown and InCombatLockdown() then return end
+		if MapCanvasPinMixin and MapCanvasPinMixin.CheckMouseButtonPassthrough then
+			return MapCanvasPinMixin.CheckMouseButtonPassthrough(self, ...)
+		end
+	end
+end
+NoPassInCombat(RecipeAssistantReagentPinMixin)
+NoPassInCombat(RecipeAssistantReagentAreaMixin)
+C_Timer.After(0, function()
+	NoPassInCombat(RecipeAssistantPinMixin)
+	NoPassInCombat(RecipeAssistantFarmPinMixin)
+end)
