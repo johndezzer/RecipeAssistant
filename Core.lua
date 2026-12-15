@@ -3,6 +3,24 @@
 -- MIT; see Data/ and tools/import_whatstraining.lua). This file: your
 -- professions and recipes, distances, the zone list, waypoints.
 local ADDON, ns = ...
+
+-- A vendor slot's name, texture, price, stack and numAvailable. On Forever
+-- the old GetMerchantItemInfo is there but fails inside ("attempt to call a
+-- nil value" at the vendor, user, 2026-12-14); C_MerchantFrame.GetItemInfo
+-- works.
+local function MerchantItemInfo(i)
+	local M = C_MerchantFrame
+	if M and M.GetItemInfo then
+		local ok, info = pcall(M.GetItemInfo, i)
+		if ok and type(info) == "table" then
+			return info.name, info.texture, info.price, info.stackCount, info.numAvailable
+		end
+	end
+	if GetMerchantItemInfo then
+		local ok, a, b, c, d, e = pcall(GetMerchantItemInfo, i)
+		if ok then return a, b, c, d, e end
+	end
+end
 local RA = {}
 ns.RA = RA
 
@@ -960,7 +978,7 @@ local function ScanMerchant()
 		local link = GetMerchantItemLink(i)
 		local id = link and tonumber(link:match("item:(%d+)"))
 		if id and teaches[id] then
-			local _, _, price = GetMerchantItemInfo(i)
+			local _, _, price = MerchantItemInfo(i)
 			if type(price) == "number" and price > 0 and RecipeAssistantPrices[id] ~= price then
 				RecipeAssistantPrices[id] = price
 				changed = true
