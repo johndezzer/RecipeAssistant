@@ -9,6 +9,24 @@
 -- Without QuestieDB the tooltip says nothing. Which vendor's stock is endless
 -- is learned from every vendor window you open, account-wide.
 local addonName, ns = ...
+
+-- A vendor slot's name, texture, price, stack and numAvailable. On Forever
+-- the old GetMerchantItemInfo is there but fails inside ("attempt to call a
+-- nil value" at the vendor, user, 2026-12-14); C_MerchantFrame.GetItemInfo
+-- works.
+local function MerchantItemInfo(i)
+	local M = C_MerchantFrame
+	if M and M.GetItemInfo then
+		local ok, info = pcall(M.GetItemInfo, i)
+		if ok and type(info) == "table" then
+			return info.name, info.texture, info.price, info.stackCount, info.numAvailable
+		end
+	end
+	if GetMerchantItemInfo then
+		local ok, a, b, c, d, e = pcall(GetMerchantItemInfo, i)
+		if ok then return a, b, c, d, e end
+	end
+end
 local RA = ns.RA
 local R = {}
 
@@ -431,7 +449,7 @@ function R.ScanMerchant()
 		local link = GetMerchantItemLink(i)
 		local item = link and tonumber(link:match("item:(%d+)"))
 		if item and IsReagentClass(item) then
-			local _, _, _, _, numAvailable = GetMerchantItemInfo(i)
+			local _, _, _, _, numAvailable = MerchantItemInfo(i)
 			if type(numAvailable) == "number" then
 				stock[item] = stock[item] or {}
 				stock[item][npc] = numAvailable < 0
