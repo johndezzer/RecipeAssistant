@@ -257,7 +257,14 @@ local function Loaded(name)
 	return f and f(name)
 end
 
-local function PlaceTab()
+-- Quest Assistant's tabs may start lower, under other addons' buttons down
+-- the map's edge (user, 2026-12-15: Spoken's): this one goes with them.
+local function QAShift()
+	return (QuestAssistant_MapTabShift and QuestAssistant_MapTabShift()) or 0
+end
+
+local PlaceTab
+function PlaceTab()
 	if not tabButton then return end
 	-- Quest Assistant's two tabs are the ones that show on this client: the
 	-- third in their row, as they stand (outside the map's right edge, or in
@@ -266,11 +273,12 @@ local function PlaceTab()
 		local f = WorldMapFrame
 		local right = f:GetRight()
 		local screen = UIParent:GetRight() * UIParent:GetEffectiveScale() / f:GetEffectiveScale()
+		local shift = QAShift()
 		tabButton:ClearAllPoints()
 		if right and right + 40 <= screen then
-			tabButton:SetPoint("TOPLEFT", f, "TOPRIGHT", 1, QA_TOP - 2 * QA_STEP)
+			tabButton:SetPoint("TOPLEFT", f, "TOPRIGHT", 1, QA_TOP - shift - 2 * QA_STEP)
 		else
-			tabButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, QA_TOP - 2 * QA_STEP)
+			tabButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, QA_TOP - shift - 2 * QA_STEP)
 		end
 		return
 	end
@@ -297,6 +305,8 @@ local function PlaceTab()
 		tabButton:SetPoint("TOPLEFT", WorldMapFrame, "TOPRIGHT", 2, -140)
 	end
 end
+-- Quest Assistant calls it when its tabs move (MapZones.lua)
+RecipeAssistant_PlaceMapTab = PlaceTab
 
 local function RowDots(e)
 	local R = ns.Reagents
