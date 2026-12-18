@@ -34,5 +34,6 @@ t[2587]={deDE="Versorgung und Logistik Durotar",enUS="Durotar Supply and Logisti
 t[2740]={enUS="Kirin Tor",koKR="키린 토",ruRU="Кирин-Тор",zhCN="肯瑞托",zhTW="祈倫托"}
 t[2747]={deDE="Bau der Baumrindenfurbolgs",enUS="Barkskin Burrow",esES="Madriguera Pielcorteza",esMX="Madriguera Piel de Corteza",frFR="Terrier des Peau-d’écorce",koKR="나무껍질 땅굴",ptBR="Toca dos Pele de Árvore",ruRU="Нора Древокожих",zhCN="树皮地洞",zhTW="樹皮地穴"}
 t[2758]={deDE="Druiden der Nachtklaue",enUS="Nightclaw Druids",esES="Druidas Garranoche",esMX="Druidas Garra Nocturna",frFR="Druides et druidesses de la Noctegriffe",koKR="한밤발톱 드루이드",ptBR="Druidas Noctigarra",ruRU="Друиды-ночекогти",zhCN="夜爪德鲁伊",zhTW="夜爪德魯伊"}
+t[2765]={deDE="Wächter des Hyjal",enUS="Guardians of Hyjal",esES="Guardianes de Hyjal",esMX="Guardianes de Hyjal",frFR="Gardiens d'Hyjal",koKR="하이잘의 수호자",ptBR="Guardiões de Hyjal",ruRU="Стражи Хиджала",zhCN="海加尔守护者",zhTW="海加爾守護者"}
 t[2787]={deDE="Der Irdene Ring",enUS="Earthen Ring",esES="Anillo de la Tierra",esMX="Anillo de la Tierra",frFR="Cercle terrestre",koKR="대지 고리회",ptBR="Harmonia Telúrica",ruRU="Служители Земли",zhCN="大地之环",zhTW="陶土議會"}
 end fill() end
