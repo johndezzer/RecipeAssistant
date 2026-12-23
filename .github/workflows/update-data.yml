@@ -25,9 +25,10 @@ jobs:
           path: addons/RecipeAssistant
           persist-credentials: false
 
-      - name: Get forever-db and What's Training?
+      - name: Get forever-db, Drop Tables and What's Training?
         run: |
           git clone --depth 1 https://github.com/Woulve/forever-db.git src/forever-db
+          git clone --depth 1 https://github.com/valcheffnet/DropTables.git src/DropTables
           git clone --depth 1 https://github.com/fusionpit/WhatsTraining.git addons/WhatsTraining
           mv addons/WhatsTraining/WhatsTraining_RecipeSources addons/
 
@@ -37,7 +38,7 @@ jobs:
       - name: Import
         working-directory: addons/RecipeAssistant
         run: |
-          luajit tools/import_foreverdb.lua ../../src/forever-db/ForeverDB .
+          luajit tools/import_foreverdb.lua ../../src/forever-db/ForeverDB . ../../src/DropTables/DropTables_Data
           luajit tools/import_whatstraining.lua ..
 
       - name: Commit if anything changed
@@ -51,9 +52,10 @@ jobs:
             exit 0
           fi
           FD=$(git -C ../../src/forever-db rev-parse --short HEAD)
+          DT=$(git -C ../../src/DropTables rev-parse --short HEAD)
           WT=$(git -C ../WhatsTraining rev-parse --short HEAD)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- Data
-          git commit -m "Data: update from forever-db $FD and What's Training? $WT"
+          git commit -m "Data: update from forever-db $FD, Drop Tables $DT and What's Training? $WT"
           git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:main

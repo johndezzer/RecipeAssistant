@@ -145,8 +145,12 @@ local function Build()
 	local pins = Check(page, L.OPT_MAP_PINS, mm,
 		function() return RA.db.mapPins end,
 		function(v) ns.UI.SetOption("mapPins", v) end)
+	-- Off by default; off means no table on a mob at all, not even with Alt (user, 2026-12-17).
+	local mobs = Check(page, L.OPT_MOB_DROPS, pins,
+		function() return RA.db.mobDrops == true end,
+		function(v) RA.db.mobDrops = v end)
 
-	local listHead = Heading(page, L.OPT_LIST, pins, 14)
+	local listHead = Heading(page, L.OPT_LIST, mobs, 14)
 	local all = Check(page, L.OPT_ALL, listHead,
 		function() return RA.db.all end,
 		function(v) ns.UI.SetOption("all", v) end)

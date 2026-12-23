@@ -362,6 +362,42 @@ local function IsPinned(item)
 	return false
 end
 
+-- On a wide panel (Quest Assistant widens the quest log) the texts are as
+-- large as the quest log's beside it: the bars as its sections, the rows as
+-- its quests (user, 2026-12-24). On the game's own, 330 wide, the small ones:
+-- the columns would leave the names no room.
+local WIDE_FROM = 400
+local big = false
+local function SetTextSize(fs, font, more)
+	local justify = fs:GetJustifyH()
+	fs:SetFontObject(font)
+	if more then
+		local file, size, flags = fs:GetFont()
+		if file and size then fs:SetFont(file, size + more, flags) end
+	end
+	fs:SetJustifyH(justify)
+	fs:SetWordWrap(false)
+end
+
+local function RowSize(row)
+	row:SetHeight(PANEL_ROW)
+	for _, fs in pairs(row.cells) do SetTextSize(fs, big and "GameFontHighlight" or "GameFontHighlightSmall") end
+end
+
+local function PanelSize()
+	local now = (panel:GetWidth() or 0) >= WIDE_FROM
+	if now == big then return end
+	big = now
+	PANEL_ROW, BAR = big and 20 or 16, big and 24 or 18
+	for _, sec in ipairs(panel.parts) do
+		sec.bar:SetHeight(BAR)
+		SetTextSize(sec.bar.label, big and "GameFontNormalLarge" or "GameFontNormal", big and 2 or nil)
+		sec.head:SetHeight(PANEL_ROW + 2)
+		for _, fs in pairs(sec.head.cells) do SetTextSize(fs, big and "GameFontNormal" or "GameFontNormalSmall") end
+		for _, row in ipairs(sec.rows) do RowSize(row) end
+	end
+end
+
 local function PanelRow(sec, i)
 	local row = sec.rows[i]
 	if row then return row end
@@ -374,6 +410,7 @@ local function PanelRow(sec, i)
 		fs:SetWordWrap(false)
 		row.cells[c[1]] = fs
 	end
+	RowSize(row)
 	local hl = row:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(1, 1, 1, 0.08)
@@ -553,6 +590,7 @@ function Pins.PanelRefresh(mapID)
 	laying = true
 	local ok, err = pcall(function()
 		local a, b = panel.parts[1], panel.parts[2]
+		PanelSize()
 		Sorted(a, la)
 		Sorted(b, lb)
 		-- the width it has now; not known on the frame it opens in, so laid
@@ -691,6 +729,19 @@ local function BuildPanel()
 		local M = ns.ReagentMap
 		if M and M.Unpeek then M.Unpeek() end
 	end)
+	-- an item of the list came from the game, maybe a grey one: drawn again,
+	-- once for all that come within a moment
+	local soon
+	pcall(panel.RegisterEvent, panel, "GET_ITEM_INFO_RECEIVED")
+	panel:SetScript("OnEvent", function(_, _, item)
+		local R = ns.Reagents
+		if not (R and R.CameForList and R.CameForList(item)) or soon then return end
+		soon = true
+		C_Timer.After(0.3, function()
+			soon = nil
+			if panel:IsShown() then pcall(Pins.PanelRefresh) end
+		end)
+	end)
 	panel:Hide()
 end
 
@@ -742,7 +793,7 @@ local function BuildTab()
 	end)
 	tabButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(L.FCOL_REAGENT .. ": " .. (RA.ZoneName(WorldMapFrame:GetMapID()) or ""), 1, 1, 1)
+		GameTooltip:SetText(L.MAP_TAB, 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	tabButton:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -3,7 +3,8 @@
 -- every zone"). One item at a time, only on the zone map you look at, only
 -- the source Alt-click chose: its vendor, every node it is gathered from, or
 -- the five mobs of the tooltip's table, each in its colour, every spawn.
--- Right-click a dot, or Alt-click the item again: the dots go.
+-- Shift-click a dot, or Alt-click the item again: the dots go (user,
+-- 2026-12-19: right-click also zooms Blizzard's map out, so not that).
 local _, ns = ...
 local RA = ns.RA
 local M = {}
@@ -14,9 +15,9 @@ local AREA = "RecipeAssistantReagentAreaTemplate"
 local MAX_PER_MAP = 200   -- dots on one zone's map
 local COLOR = { vendor = { 1, 0.82, 0 }, gather = { 0.3, 1, 0.3 }, drop = { 1, 0.3, 0.3 } }
 local T = {
-	CLEAR = "Right-click: clear the dots",
+	CLEAR = "Shift-click: clear the dots",
 	GO = "Click: waypoint here",
-	SHOWN = "%s: its places are on the world map. Right-click a dot to clear them.",
+	SHOWN = "%s: its places are on the world map. Shift-click a dot to clear them.",
 }
 
 local mark   -- { item, kind, title, dots = { { map, x, y, name, levels } } }
@@ -59,7 +60,7 @@ local function Click(pin, button)
 	local now = GetTime()
 	if lastClick == now then return end
 	lastClick = now
-	if button == "RightButton" then
+	if button == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown() then
 		GameTooltip:Hide()
 		M.Clear()
 	elseif button == "LeftButton" and pin.dot then

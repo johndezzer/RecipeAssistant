@@ -901,6 +901,81 @@ end
 
 function RA.NextRank(prof) return RA.Ranks(prof)[1] end
 
+-- How many of the profession's recipes a trainer teaches you now: not known,
+-- skill, level and reputation enough (user, 2026-12-21: in the Trainer head).
+function RA.TrainerNow(prof)
+	if not prof then return 0 end
+	Index()
+	local skillsNow = RA.Skills()
+	if not skillsNow[prof] then return 0 end
+	local knownRank = KnownRanks(skillsNow)
+	local faction = UnitFactionGroup("player")
+	local n = 0
+	for _, recipe in ipairs((ns.Catalog or {})[prof] or {}) do
+		local trainer = false
+		for _, s in ipairs(recipe.source or {}) do if s == "trainer" then trainer = true end end
+		if trainer and not recipe.rank and (not recipe.faction or recipe.faction == faction)
+			and RecipeStatus(recipe, prof, skillsNow, knownRank[prof]) == "now" then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+-- ------------------------------------------------------------ quests
+-- The profession's recipes a quest gives and nothing sells (user,
+-- 2026-12-21: Powerful Poultice, from "Transmuted Tincture", was nowhere in
+-- the window): { spell, recipe, prof, name, status, quest (its name), level
+-- (the quest's), where (its giver: NearestSource) }, by skill. One that drops
+-- too is in the drop list, not here; one with no quest for your side, left out.
+function RA.QuestRecipes(opts)
+	if not opts.prof then return {} end
+	Index()
+	local q = QDB()
+	local skillsNow = RA.Skills()
+	local knownRank = KnownRanks(skillsNow)
+	local faction = UnitFactionGroup("player")
+	local search = opts.search and opts.search ~= "" and opts.search or nil
+	local out = {}
+	for _, recipe in ipairs((ns.Catalog or {})[opts.prof] or {}) do
+		local facts = (ns.RecipeSources or {})[recipe.spell]
+		local quests = facts and not facts.vendors and facts.quests
+		local drops = q and recipe.teach and DropMobs(q, recipe.teach)
+		if quests and quests[1] and not recipe.rank and (not recipe.faction or recipe.faction == faction)
+			and not (type(drops) == "table" and #drops > 0) then
+			local quest, where
+			for _, qq in ipairs(quests) do
+				for _, alt in ipairs(qq.alternatives or {}) do
+					local mine = not alt.sides
+					for _, side in ipairs(alt.sides or {}) do if side == faction then mine = true end end
+					if mine then
+						local w = NearestSource(alt.starts)
+						if not quest or (w and w.yards and not (where and where.yards and where.yards <= w.yards)) then
+							quest, where = qq, w
+						end
+					end
+				end
+			end
+			if quest then
+				local status = RecipeStatus(recipe, opts.prof, skillsNow, knownRank[opts.prof])
+				local name = SpellName(recipe.spell) or ("#" .. recipe.spell)
+				local show = not (opts.hideKnown and status == "known")
+					and (not search or name:lower():find(search, 1, true) ~= nil)
+				if show then
+					out[#out + 1] = { spell = recipe.spell, recipe = recipe, prof = opts.prof, name = name,
+						status = status, quest = quest.name, level = quest.level, where = where }
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		local sa, sb = a.recipe.skill or 0, b.recipe.skill or 0
+		if sa ~= sb then return sa < sb end
+		return a.name < b.name
+	end)
+	return out
+end
+
 -- ------------------------------------------------------------ prices
 -- What a vendor asks for a recipe (user, 2026-12-13: "the cost is missing").
 -- The database has none (its cost is a trainer's fee), so: the price seen at
@@ -943,6 +1018,21 @@ function RA.Price(recipe)
 	return nil
 end
 
+-- A vendor item's price and how many it has (-1: no end), or nil. Forever's
+-- GetMerchantItemInfo can fail inside itself (user, 2026-12-16: "attempt to
+-- call a nil value" on selling an item at a vendor): every call guarded,
+-- the newer C_MerchantFrame.GetItemInfo first where there is one.
+function ns.MerchantItem(i)
+	local modern = C_MerchantFrame and C_MerchantFrame.GetItemInfo
+	if type(modern) == "function" then
+		local ok, info = pcall(modern, i)
+		if ok and type(info) == "table" then return info.price, info.numAvailable end
+	end
+	if type(GetMerchantItemInfo) ~= "function" then return end
+	local ok, _, _, price, _, numAvailable = pcall(GetMerchantItemInfo, i)
+	if ok then return price, numAvailable end
+end
+
 -- the open vendor's prices, for the recipes in the database
 local teaches
 local function ScanMerchant()
@@ -960,7 +1050,7 @@ local function ScanMerchant()
 		local link = GetMerchantItemLink(i)
 		local id = link and tonumber(link:match("item:(%d+)"))
 		if id and teaches[id] then
-			local _, _, price = GetMerchantItemInfo(i)
+			local price = ns.MerchantItem(i)
 			if type(price) == "number" and price > 0 and RecipeAssistantPrices[id] ~= price then
 				RecipeAssistantPrices[id] = price
 				changed = true

@@ -431,7 +431,7 @@ function R.ScanMerchant()
 		local link = GetMerchantItemLink(i)
 		local item = link and tonumber(link:match("item:(%d+)"))
 		if item and IsReagentClass(item) then
-			local _, _, _, _, numAvailable = GetMerchantItemInfo(i)
+			local _, numAvailable = ns.MerchantItem(i)
 			if type(numAvailable) == "number" then
 				stock[item] = stock[item] or {}
 				stock[item][npc] = numAvailable < 0
@@ -1039,6 +1039,8 @@ local PLACES = {
 	{ "tipTrade", { "TradeSkill", "Craft", "Profession" } },
 	{ "tipBags", { "ContainerFrame", "BankFrame", "BagAssistantBankView" } },
 	{ "tipMap", { "RecipeAssistantMapPanel" } },
+	-- The addon's own window and its list: always (user, 2026-12-20).
+	{ true, { "RecipeAssistantFrame", "RecipeAssistantList" } },
 }
 local function Always(tip)
 	local db = ns.RA and ns.RA.db
@@ -1050,7 +1052,7 @@ local function Always(tip)
 		if type(name) == "string" then
 			for _, p in ipairs(PLACES) do
 				for _, word in ipairs(p[2]) do
-					if name:find(word) then return db[p[1]] ~= false end
+					if name:find(word) then return p[1] == true or db[p[1]] ~= false end
 				end
 			end
 		end
@@ -1061,6 +1063,12 @@ end
 local function MobsAlways()
 	local db = ns.RA and ns.RA.db
 	return db and db.tipMobs ~= false
+end
+-- Options' "What mobs drop" (user, 2026-12-17): unticked, no table on a
+-- mob at all, with Alt or without.
+local function MobsOn()
+	local db = ns.RA and ns.RA.db
+	return db and db.mobDrops == true
 end
 
 function R.OnTooltipItem(tip, item)
@@ -1648,7 +1656,7 @@ local function OnTooltipUnit(tip)
 end
 
 local function MobWanted()
-	return MobsAlways() or (IsAltKeyDown and IsAltKeyDown())
+	return MobsOn() and (MobsAlways() or (IsAltKeyDown and IsAltKeyDown()))
 end
 
 -- The mob under the mouse: its table into the tooltip, once per setting.
@@ -1999,8 +2007,26 @@ end
 -- The rest that drops in a zone (user, 2026-12-14: the map's list, a
 -- second part under the profession drops): Data/OtherDrops.lua's items of
 -- the mobs there that are not friendly to you, each with its best chance,
--- its price (the auction's, else the vendor's), its mobs.
+-- its price (the auction's, else the vendor's), its mobs. The grey ones
+-- left out (user, 2026-12-24: "nobody needs them"). An item the game has
+-- not loaded has no quality yet: listed, and the list drawn again when the
+-- game brings it (each is waited for once).
 local otherByMap
+local waits = {}   -- item -> true: waited for, false: it came
+local function Grey(item)
+	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	if not info then return false end
+	local name, _, quality = info(item)   -- asks the game for it too
+	if name then return quality == 0 end
+	if waits[item] == nil then waits[item] = true end
+	return false
+end
+function R.CameForList(item)
+	if not waits[item] then return false end
+	waits[item] = false
+	return true
+end
+
 function R.ZoneOther(map)
 	if not otherByMap then
 		otherByMap = {}
@@ -2014,7 +2040,7 @@ function R.ZoneOther(map)
 	end
 	local f = UnitFactionGroup and UnitFactionGroup("player")
 	local mine = f == "Horde" and "H" or f == "Alliance" and "A" or nil
-	local byItem, out = {}, {}
+	local byItem, out, grey = {}, {}, {}
 	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	for _, npc in ipairs(otherByMap[map] or {}) do
 		local friend = mine and Get("Npc", "friendlyToFaction", npc)
@@ -2023,8 +2049,9 @@ function R.ZoneOther(map)
 			for i = 1, #d - 1, 2 do
 				local item, c = d[i], d[i + 1] / 100
 				local e = byItem[item]
-				if NotOther(item, npc) then
-					-- in this mob's profession table: not here
+				if grey[item] == nil then grey[item] = Grey(item) end
+				if grey[item] or NotOther(item, npc) then
+					-- grey, or in this mob's profession table: not here
 				elseif not e then
 					local price = AhPrice(item)
 					if not price and info then

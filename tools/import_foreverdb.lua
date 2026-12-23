@@ -4,7 +4,14 @@
 -- file: Recipe Assistant does not need ForeverDB installed. Run it again
 -- when forever-db updates.
 --
---   luajit tools/import_foreverdb.lua <ForeverDB folder> <RecipeAssistant folder>
+--   luajit tools/import_foreverdb.lua <ForeverDB folder> <RecipeAssistant folder> [DropTables_Data folder]
+--
+-- The DropTables_Data folder (optional): the shared counts of Drop Tables
+-- (https://github.com/valcheffnet/DropTables, folder DropTables_Data; data
+-- CC BY-SA 4.0). With it, both the profession drops and the other drops
+-- keep only mobs killed on WoW Forever (user, 2026-12-20: Taerar, a Classic
+-- world boss no one there has killed, in the list); without it, every mob
+-- as before.
 --
 -- The ForeverDB folder: the addon's files (ForeverDB.lua to ForeverDB_4.lua),
 -- from https://github.com/Woulve/forever-db (folder ForeverDB) or the
@@ -30,6 +37,30 @@ for _, file in ipairs({ "ForeverDB.lua", "ForeverDB_2.lua", "ForeverDB_3.lua", "
 end
 local D = assert(env.ForeverDB, "no ForeverDB table in those files")
 assert(D.drop and D.item, "ForeverDB has no drop or item table")
+
+-- Mobs killed on WoW Forever, from Drop Tables' counts (its Data.lua run in
+-- an empty environment too, given only pairs): nil when no folder was given.
+local killed
+if arg[3] then
+	local dt = arg[3]:gsub("[/\\]$", "")
+	local denv = { pairs = pairs, DropTablesData = { mobs = {} } }
+	local chunk = assert(loadfile(dt .. "/Data.lua"))
+	setfenv(chunk, denv)
+	chunk()
+	killed = {}
+	local n = 0
+	for npc, mob in pairs(denv.DropTablesData.mobs) do
+		local kills = 0
+		for _, b in pairs(type(mob) == "table" and mob.buckets or {}) do
+			kills = kills + (tonumber(b.kills) or 0)
+		end
+		if kills > 0 then
+			killed[tonumber(npc)] = true
+			n = n + 1
+		end
+	end
+	print(("Drop Tables %s: %d mobs killed on Forever"):format(tostring(denv.DropTablesData.version), n))
+end
 
 local CLASS = 5   -- item row: name, quality, reqLevel, itemLevel, class, subclass, ...
 local keep = { [7] = true, [9] = true }
@@ -64,16 +95,22 @@ w("-- GPL v3: thanks to its author and to the sources it merges - Drop Tables\n"
 w("-- contributors (WoW Forever loot counts, CC BY-SA 4.0), QuestieDB, VMaNGOS,\n")
 w("-- cMaNGOS, pfQuest, AllTheThings; see LICENSE-ForeverDB/LICENSE-DATA.txt.\n")
 w(("-- forever-db build %s.\n"):format(tostring(D.meta and D.meta.build or "?")))
+if killed then
+	w("-- Only mobs killed on WoW Forever, as Drop Tables counts them (Forever Drop\n")
+	w("-- Tables contributors, https://github.com/valcheffnet/DropTables, CC BY-SA 4.0).\n")
+end
 w("-- item -> { npc, chance per 10000, ... } (0: drops there, chance not known)\n")
 w("local _, ns = ...\n")
 w("ns.Drops = {\n")
-local pairsN = 0
+local pairsN, dropUnkilled = 0, 0
 for _, item in ipairs(ids) do
 	local list = D.drop[item]
 	local parts = {}
 	for i = 1, #list - 1, 2 do
 		local npc, chance = tonumber(list[i]), tonumber(list[i + 1])
-		if npc and chance and not sells[npc .. ":" .. item] then
+		if killed and npc and not killed[npc] then
+			dropUnkilled = dropUnkilled + 1
+		elseif npc and chance and not sells[npc .. ":" .. item] then
 			parts[#parts + 1] = npc .. "," .. math.floor(chance + 0.5)
 			pairsN = pairsN + 1
 		end
@@ -123,7 +160,10 @@ end
 local npcs = {}
 for _, item in ipairs(ids) do
 	local list = D.drop[item]
-	for i = 1, #list - 1, 2 do npcs[tonumber(list[i])] = true end
+	for i = 1, #list - 1, 2 do
+		local npc = tonumber(list[i])
+		if npc and (not killed or killed[npc]) then npcs[npc] = true end
+	end
 end
 local order = {}
 for npc in pairs(npcs) do order[#order + 1] = npc end
@@ -156,7 +196,8 @@ print(("mobs with zones: %d of %d"):format(zoned, #order))
 local f = assert(io.open(to .. "/Data/Drops.lua", "wb"))
 f:write(table.concat(out))
 f:close()
-print(("Data/Drops.lua: %d items, %d mob drops, build %s"):format(#ids, pairsN, tostring(D.meta and D.meta.build)))
+print(("Data/Drops.lua: %d items, %d mob drops, build %s; %s"):format(#ids, pairsN, tostring(D.meta and D.meta.build),
+	killed and (dropUnkilled .. " drops of mobs never killed on Forever left out") or "no Drop Tables: every mob kept"))
 
 -- ------------------------------------------------------------ other drops
 -- Everything else mobs drop (user, 2026-12-14: under the profession drops,
@@ -166,6 +207,7 @@ print(("Data/Drops.lua: %d items, %d mob drops, build %s"):format(#ids, pairsN, 
 -- OTHER_WORLD mobs (a world drop: on nearly every mob, noise). By mob:
 -- npc -> { item, chance per 10000, ... }, the likeliest first.
 local OTHER_MIN, OTHER_WORLD = 100, 80
+local unkilled = 0   -- pairs left out: the mob never killed on Forever
 local QUEST = 12   -- quest items: left out (user, 2026-12-14)
 local byNpc, kept, mobsOf = {}, 0, {}
 for item, list in pairs(D.drop) do
@@ -186,7 +228,9 @@ for item, n in pairs(mobsOf) do
 		local list = D.drop[item]
 		for i = 1, #list - 1, 2 do
 			local npc, chance = tonumber(list[i]), tonumber(list[i + 1])
-			if npc and chance and chance >= OTHER_MIN and not sells[npc .. ":" .. item] then
+			if killed and npc and not killed[npc] then
+				unkilled = unkilled + 1
+			elseif npc and chance and chance >= OTHER_MIN and not sells[npc .. ":" .. item] then
 				byNpc[npc] = byNpc[npc] or {}
 				table.insert(byNpc[npc], { item, math.floor(chance + 0.5) })
 				kept = kept + 1
@@ -204,6 +248,10 @@ o[#o + 1] = "-- not chests), 1% or more,\n"
 o[#o + 1] = "-- of WoW Forever, from forever-db (GPL v3, see Data/Drops.lua and\n"
 o[#o + 1] = "-- LICENSE-ForeverDB/LICENSE-DATA.txt).\n"
 o[#o + 1] = ("-- forever-db build %s.\n"):format(tostring(D.meta and D.meta.build or "?"))
+if killed then
+	o[#o + 1] = "-- Only mobs killed on WoW Forever, as Drop Tables counts them (Forever Drop\n"
+	o[#o + 1] = "-- Tables contributors, https://github.com/valcheffnet/DropTables, CC BY-SA 4.0).\n"
+end
 o[#o + 1] = "-- npc -> { item, chance per 10000, ... }, the likeliest first\n"
 o[#o + 1] = "local _, ns = ...\nns.OtherDrops = {\n"
 for _, npc in ipairs(onpcs) do
@@ -240,4 +288,5 @@ o[#o + 1] = "ns.OtherDropZones = {\n" .. table.concat(zl) .. "}\n"
 local of = assert(io.open(to .. "/Data/OtherDrops.lua", "wb"))
 of:write(table.concat(o))
 of:close()
-print(("Data/OtherDrops.lua: %d mobs, %d drops, %d more mobs zoned"):format(#onpcs, kept, oz))
+print(("Data/OtherDrops.lua: %d mobs, %d drops, %d more mobs zoned; %s"):format(#onpcs, kept, oz,
+	killed and (unkilled .. " drops of mobs never killed on Forever left out") or "no Drop Tables: every mob kept"))

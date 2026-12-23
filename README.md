@@ -62,6 +62,10 @@ the profession's recipes that drop. Click one for the zones it drops in and
 the mobs there: their levels, the drop chance, the nearest spawn. Click a
 zone or a mob for a waypoint.
 
+Some recipes come only from a quest. A Quest part under the drops lists
+them: the quest, who gives it, where, and how far. Click one for a waypoint
+to the quest giver.
+
 ### Where reagents come from
 
 **The problem:** a recipe wants an item you've never seen. Is it sold, do
@@ -76,7 +80,7 @@ Hover a herb or a vein and its tooltip shows what one herb or ore brings at a
 vendor and on the auction.
 **Alt-click** the item for a waypoint, and dots on the map at every place
 it comes from: the vendor, the herb or ore nodes, or the mobs that drop it.
-Alt-click again, or right-click a dot, and the dots go.
+Alt-click again, or Shift-click a dot, and the dots go.
 
 ### What's worth farming and crafting
 
@@ -104,7 +108,8 @@ The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
 professions or only yours, hides known recipes, and turns the world map's list
 and the minimap button on or off. It also chooses where the source and loot
 tables show without holding Alt: the profession window, the bags, the world
-map's list and the mobs (all on at first; untick one and Alt shows it there).
+map's list and the mobs (all on at first; untick one and Alt shows it there). In Recipe
+Assistant's own window they always show.
 
 ## Thanks
 
@@ -123,6 +128,10 @@ Drop Tables contributors' WoW Forever loot counts (CC BY-SA 4.0), QuestieDB,
 VMaNGOS, cMaNGOS, pfQuest and AllTheThings; their licences are in
 `LICENSE-ForeverDB/`. Thank you all! Recipe Assistant keeps its own copy and
 does not need ForeverDB installed. That file is GPL v3, as forever-db is.
+
+Which mobs have been killed on WoW Forever comes from **[Drop Tables](https://github.com/valcheffnet/DropTables)**,
+the counts of the Forever Drop Tables contributors (CC BY-SA 4.0): both drop
+lists show only those mobs. Thank you!
 
 The recipe and vendor database is from **[What's Training?](https://www.curseforge.com/wow/addons/whats-training)** by **Sveng**
 (MIT licence, see `LICENSE-WhatsTraining.txt`). Thank you! Recipe Assistant
