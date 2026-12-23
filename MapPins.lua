@@ -270,7 +270,9 @@ function PlaceTab()
 	-- third in their row, as they stand (outside the map's right edge, or in
 	-- it on a map filling the screen)
 	if Loaded("QuestAssistant") then
-		local f = WorldMapFrame
+		-- the border's edge, as Quest Assistant's: it goes out with the wider
+		-- quest log
+		local f = WorldMapFrame.BorderFrame or WorldMapFrame
 		local right = f:GetRight()
 		local screen = UIParent:GetRight() * UIParent:GetEffectiveScale() / f:GetEffectiveScale()
 		local shift = QAShift()
