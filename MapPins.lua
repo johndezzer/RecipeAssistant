@@ -638,6 +638,7 @@ end
 
 -- the map's side panel open: where our tab and list go
 function SidePanel()
+	if not (RA.db and RA.db.mapPins) then return false end   -- off in Options: no tab, no list
 	local f = QuestMapFrame
 	return WorldMapFrame:IsShown() and f and f:IsShown() and f:IsVisible() and (f:GetWidth() or 0) > 100
 end
@@ -839,7 +840,7 @@ local added
 function Pins.Refresh()
 	if not provider or not WorldMapFrame then return end
 	if not added then
-		if not (RA.db and RA.db.mapPins) then return end
+		if not (RA.db and RA.db.mapPins) then pcall(ShowTab) return end
 		added = true
 		if not pcall(WorldMapFrame.AddDataProvider, WorldMapFrame, provider) then provider = nil return end
 		if farm and not pcall(WorldMapFrame.AddDataProvider, WorldMapFrame, farm) then farm = nil end
@@ -848,6 +849,7 @@ function Pins.Refresh()
 		provider:RefreshAllData()
 		if farm then farm:RefreshAllData() end
 	end
+	pcall(ShowTab)   -- the tab goes or comes with the option
 end
 
 RA.OnChange(function(event)

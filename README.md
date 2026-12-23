@@ -57,14 +57,14 @@ recipes you can learn now and later. Below, two ways to look:
 **The problem:** some recipes are never sold, only dropped, and you don't
 know by whom or where.
 
-**How it's solved** (needs Questie): a Drop part in the Recipes tab lists
-the profession's recipes that drop. Click one for the zones it drops in and
-the mobs there: their levels, the drop chance, the nearest spawn. Click a
-zone or a mob for a waypoint.
+**How it's solved** (needs Questie): a Drop part in the Recipes tab, folded
+until you click it, lists the profession's recipes that drop. Click one for
+the zones it drops in and the mobs there: their levels, the drop chance, the
+nearest spawn. Click a zone or a mob for a waypoint.
 
-Some recipes come only from a quest. A Quest part under the drops lists
-them: the quest, who gives it, where, and how far. Click one for a waypoint
-to the quest giver.
+Some recipes come only from a quest. A Quest part, folded too, lists them:
+the quest, who gives it, where, and how far. Click one for a waypoint to the
+quest giver.
 
 ### Where reagents come from
 
@@ -104,12 +104,13 @@ Click a vendor, a zone or a mob anywhere in the window or on the map: the
 game's own map pin goes there and the map opens on that zone. With Quest
 Assistant or TomTom, an arrow points the way.
 
-The Options page (Esc > Options > AddOns > Recipe Assistant) chooses all
-professions or only yours, hides known recipes, and turns the world map's list
-and the minimap button on or off. It also chooses where the source and loot
-tables show without holding Alt: the profession window, the bags, the world
-map's list and the mobs (all on at first; untick one and Alt shows it there). In Recipe
-Assistant's own window they always show.
+The Options page (Esc > Options > AddOns > Recipe Assistant) has a card with a
+picture for each setting: all professions or only yours, the world map's coin
+tab, what a mob drops in its tooltip (off at first), and where a reagent's
+tooltip says where to get it: the profession window, your bags and bank
+(untick one and Alt shows it there).
+The tick by the name turns the whole addon off and on again, with a reload of
+the interface.
 
 ## Thanks
 

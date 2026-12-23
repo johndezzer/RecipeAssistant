@@ -8,9 +8,6 @@ local RA, L = ns.RA, ns.L
 local NAME = "RecipeAssistant"
 local ICON = "Interface\\Icons\\Trade_BlackSmithing"
 
-local MinimapButton = {}
-ns.MinimapButton = MinimapButton
-
 local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
 local DBI = LibStub and LibStub("LibDBIcon-1.0", true)
 
@@ -33,20 +30,10 @@ local broker = LDB and LDB:NewDataObject(NAME, {
 	end,
 })
 
-function MinimapButton.SetShown(show)
-	if not (RA.db and RA.db.minimap) then return end
-	RA.db.minimap.hide = not show
-	if not DBI then return end
-	if show then DBI:Show(NAME) else DBI:Hide(NAME) end
-end
-
-function MinimapButton.IsShown()
-	return not (RA.db and RA.db.minimap and RA.db.minimap.hide)
-end
-
 RA.OnChange(function(event)
 	if event ~= "PLAYER_LOGIN" then return end
 	RA.db.minimap = RA.db.minimap or {}
+	RA.db.minimap.hide = nil   -- always there, no longer an option (user, 2026-12-24)
 	-- LibDBIcon's own first place (225) is under another addon's button here
 	-- (user, 2026-12-13: "no button"): a free one, up left, between others.
 	RA.db.minimap.minimapPos = RA.db.minimap.minimapPos or 157

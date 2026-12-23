@@ -742,9 +742,8 @@ end
 
 local function Select(map)
 	selected = map
-	RA.db.selected = map
 	for _, row in ipairs(main.rows) do
-		row.sel:SetShown(row:IsShown() and type(row.zone) == "table" and row.zone.map == map or false)
+		row.sel:SetShown(row:IsShown() and type(row.zone) == "table" and map ~= nil and row.zone.map == map or false)
 	end
 	FillList()
 end
@@ -811,7 +810,9 @@ local function FillTable()
 	Grid(main.headBand, xs)
 	main.content:SetHeight(math.max(1, #rows * ROW_H))
 	main.empty:ClearAllPoints()
-	main.empty:SetPoint("TOP", 0, -TOP - 40)
+	-- under the heads, wherever the trainers' table above put them (user,
+	-- 2026-12-24: it was drawn over that table's row)
+	main.empty:SetPoint("TOP", main.scroll, "TOP", 0, -16)
 	main.empty:SetText(L.NOTHING)
 	main.empty:SetShown(#rows == 0)
 end
@@ -965,12 +966,20 @@ end
 
 local function ChooseRecipe(spell, isDrop)
 	chosenRecipe, chosenDrop = spell, isDrop and true or false
-	RA.db.recipe = spell
 	for _, row in ipairs(main.rows) do
-		row.sel:SetShown(row:IsShown() and type(row.rec) == "table" and row.rec.spell == spell
+		row.sel:SetShown(row:IsShown() and type(row.rec) == "table" and spell ~= nil and row.rec.spell == spell
 			and (row.isDrop or false) == chosenDrop or false)
 	end
 	FillRecipeList()
+end
+
+-- The window beside opens only on a click on a row (user, 2026-12-24: it came
+-- up by itself in Recipes and in Zones). Nothing chosen: it is closed, and no
+-- refresh opens it. So on opening, on another tab or profession, on its cross.
+local function Unchoose()
+	selected, chosenRecipe, chosenDrop = nil, nil, false
+	if list then list:Hide() end
+	for _, row in ipairs(main and main.rows or {}) do if row.sel then row.sel:Hide() end end
 end
 
 -- The profession's ranks still ahead: a head, then a row each with who
@@ -1325,7 +1334,7 @@ function PartWheel(key, delta)
 	if not lastFill then return end
 	FillRecipes(lastFill[1], lastFill[2], lastFill[3])
 	for _, row in ipairs(main.rows) do
-		row.sel:SetShown(row:IsShown() and type(row.rec) == "table" and row.rec.spell == chosenRecipe
+		row.sel:SetShown(row:IsShown() and type(row.rec) == "table" and chosenRecipe ~= nil and row.rec.spell == chosenRecipe
 			and (row.isDrop or false) == chosenDrop or false)
 	end
 end
@@ -1631,6 +1640,7 @@ local function Tile(i)
 	t:SetScript("OnLeave", GameTooltip_Hide)
 	t:SetScript("OnClick", function(self)
 		if not (self.prof and self.live) then return end
+		Unchoose()
 		if View() == "recipes" then RA.db.prof = self.prof
 		elseif ITEM_VIEW[View()] then RA.db.itemProf = (RA.db.itemProf ~= self.prof) and self.prof or nil
 		else RA.db.prof = (RA.db.prof ~= self.prof) and self.prof or nil end
@@ -1848,17 +1858,12 @@ function RefreshOnce()
 		local quests = prof and RA.QuestRecipes({ prof = prof, hideKnown = opts.hideKnown, search = opts.search })
 		FillRecipes(prof, drops, quests)
 		if measuring then return end
-		local found, first
+		-- the one you clicked no longer listed: none
+		local found
 		for _, r in ipairs(chosenDrop and dropRecs or recipes) do
 			if r.spell == chosenRecipe then found = true end
 		end
-		for _, r in ipairs(recipes) do
-			if not first and r.status == "now" then first = r.spell end
-		end
-		if not found then
-			chosenRecipe, chosenDrop = first or (recipes[1] and recipes[1].spell), false
-			if not chosenRecipe and dropRecs[1] then chosenRecipe, chosenDrop = dropRecs[1].spell, true end
-		end
+		if not found then chosenRecipe, chosenDrop = nil, false end
 		ChooseRecipe(chosenRecipe, chosenDrop)
 		if ns.Pins then ns.Pins.Refresh() end
 		return
@@ -1875,7 +1880,7 @@ function RefreshOnce()
 	if measuring then return end
 	local found
 	for _, z in ipairs(zones) do if z.map == selected then found = true break end end
-	if not found then selected = zones[1] and zones[1].map end
+	if not found then selected = nil end
 	Select(selected)
 	if ns.Pins then ns.Pins.Refresh() end
 end
@@ -2041,6 +2046,7 @@ local function Build()
 				if fs then fs:SetTextColor(1, on and 1 or 0.82, on and 1 or 0) end
 			end
 			tab:SetScript("OnClick", function()
+				Unchoose()
 				RA.db.view = t[1]
 				UI.Refresh()
 			end)
@@ -2069,13 +2075,11 @@ local function Build()
 	lh.cells = {}
 	list.headBand = lh
 	ScrollArea(list, 28 + LIST_HEAD, 12)
-	if list.CloseButton then list.CloseButton:SetScript("OnClick", function() list:Hide() end) end
+	if list.CloseButton then list.CloseButton:SetScript("OnClick", Unchoose) end
 
 	main:SetScript("OnShow", function()
 		measured = false
-		selected = RA.db.selected
-		local here = RA.PlayerZone()
-		if here then selected = here end
+		Unchoose()
 		UI.Refresh()
 	end)
 	main:SetScript("OnHide", function() if list then list:Hide() end end)
@@ -2085,6 +2089,7 @@ local function Build()
 end
 
 function UI.Toggle()
+	if ns.turnedOff then ns.Options.Open() return end -- turned off: where to turn it on
 	if not main then Build() end
 	if main:IsShown() then main:Hide() else main:Show() end
 end

@@ -1,14 +1,13 @@
 -- Recipe Assistant: its page in Options > AddOns. The window (open it, put
--- it back), what shows (the minimap button, the map pins), what the list
--- holds, the key that opens it (set here or in Key Bindings), how to use
--- it, and the thanks for the data.
+-- it back), the addon on or off, the addons it needs, a card with a picture
+-- for each setting (user, 2026-12-24: "a heap of text, not even miniatures"),
+-- the key that opens the window (set here or in Key Bindings).
 local _, ns = ...
 local RA, L = ns.RA, ns.L
 local Options = {}
 ns.Options = Options
 
 local ACTION = "RECIPEASSISTANT_TOGGLE"
-local WIDTH = 580
 
 local page, category
 
@@ -19,26 +18,68 @@ local function Text(parent, template, r, g, b)
 	return fs
 end
 
-local function Heading(parent, text, anchor, gap)
-	local fs = Text(parent, "GameFontNormal")
-	fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(gap or 18))
-	fs:SetText(text)
-	return fs
-end
-
--- A checkbox: get() for its state, set(v) when clicked.
-local checks = {}
-local function Check(parent, text, anchor, get, set)
-	local b = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-	b:SetSize(26, 26)
-	b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
-	local label = Text(b, "GameFontHighlight")
-	label:SetPoint("LEFT", b, "RIGHT", 2, 1)
-	label:SetText(text)
-	b:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
-	b.get = get
-	checks[#checks + 1] = b
-	return b
+-- A card as wide as the page for each setting, as in Quest Assistant's options
+-- (user, 2026-12-24): a checkbox, a short name, under them what it does; right
+-- of them a picture from the game as high as the card (Media/Options: 984 x
+-- 512 at the left of a 1024 x 512 file). Off: the picture greys out.
+-- get() for its state, set(v) when clicked.
+local CW, GAP = 600, 10
+local PW, PH = 400, 208
+local CH = PH + 8
+local TW = CW - PW - 16   -- the words' room
+local cards = {}
+local function Card(parent, pic, name, text, get, set)
+	local card = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	card:SetSize(CW, CH)
+	card:SetPoint("TOPLEFT", 0, -#cards * (CH + GAP))
+	if card.SetBackdrop then
+		card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		card:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
+	end
+	local function Border(r, g, b, a)
+		if card.SetBackdropBorderColor then card:SetBackdropBorderColor(r, g, b, a) end
+	end
+	Border(0.6, 0.5, 0.3, 0.8)
+	local t = card:CreateTexture(nil, "ARTWORK")
+	t:SetPoint("TOPRIGHT", -4, -4)
+	t:SetSize(PW, PH)
+	t:SetTexture("Interface\\AddOns\\RecipeAssistant\\Media\\Options\\" .. pic)
+	t:SetTexCoord(0, 984 / 1024, 0, 1)
+	local c = CreateFrame("CheckButton", nil, card, "UICheckButtonTemplate")
+	c:SetSize(26, 26)
+	c:SetPoint("TOPLEFT", 4, -6)
+	local label = Text(card, "GameFontHighlight")
+	label:SetPoint("TOPLEFT", c, "TOPRIGHT", 2, -7)
+	label:SetWidth(TW - 26)
+	label:SetText(name)
+	local d = Text(card, "GameFontHighlightSmall")
+	d:SetPoint("TOPLEFT", label, "BOTTOMLEFT", -20, -10)
+	d:SetWidth(TW - 10)
+	d:SetSpacing(2)
+	d:SetText(text)
+	function card.Refresh()
+		local on, usable = get() and true or false, not ns.turnedOff
+		c:SetChecked(on)
+		c:SetEnabled(usable)
+		t:SetDesaturated(not (on and usable))
+		t:SetAlpha((on and usable) and 1 or 0.35)
+		local shade = usable and 1 or 0.5
+		label:SetTextColor(shade, shade, shade)
+		d:SetTextColor(shade, shade, shade)
+	end
+	c:SetScript("OnClick", function(self)
+		set(self:GetChecked() and true or false)
+		card.Refresh()
+	end)
+	-- The whole card is the switch.
+	card:EnableMouse(true)
+	card:SetScript("OnMouseUp", function() if c:IsEnabled() then c:Click() end end)
+	for _, w in ipairs({ card, c }) do
+		w:SetScript("OnEnter", function() Border(1, 0.82, 0, 1) end)
+		w:SetScript("OnLeave", function() Border(0.6, 0.5, 0.3, 0.8) end)
+	end
+	cards[#cards + 1] = card
 end
 
 local function Button(parent, text, width)
@@ -112,8 +153,44 @@ local function ClearKey()
 end
 
 -- ------------------------------------------------------------ the page
+-- The addons this one needs, at the top right across from its name: a heading,
+-- then a line for each, "* name  status". The same words, look and code in all
+-- of John Dezzer's addons (user, 2026-12-24). right: where the longest line
+-- ends. Returns what looks at the states anew, true if all are on; an entry's
+-- ready() can say that a loaded addon is still turned off.
+local function NeededList(f, right, addons)
+	local box = CreateFrame("Frame", nil, f)
+	box:SetPoint("TOPRIGHT", f, "TOPLEFT", right, -18)
+	box:SetSize(200, 12 + #addons * 18)
+	local head = box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	head:SetPoint("TOPLEFT")
+	head:SetText("Requires next addons:")
+	local rows = {}
+	for i in ipairs(addons) do
+		rows[i] = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		rows[i]:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6 - (i - 1) * 18)
+	end
+	return function()
+		local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+		local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+		local width, all = head:GetStringWidth(), true
+		for i, a in ipairs(addons) do
+			local state = "|cff4dff4dinstalled and on|r"
+			if not (loaded and loaded(a.addon) and (not a.ready or a.ready())) then
+				all = false
+				local reason = info and select(6, pcall(info, a.addon))   -- pcall's own, then the 5th
+				state = reason == "MISSING" and "|cffff4d4dnot installed|r" or "|cffff4d4dinstalled, but turned off|r"
+			end
+			rows[i]:SetText("\226\128\162 " .. (a.title or a.addon) .. "  " .. state)
+			width = math.max(width, rows[i]:GetStringWidth())
+		end
+		box:SetWidth(width)
+		return all
+	end
+end
+
 local function Refresh()
-	for _, b in ipairs(checks) do b:SetChecked(b.get() and true or false) end
+	for _, card in ipairs(cards) do card.Refresh() end
 	ShowKey()
 end
 
@@ -124,12 +201,31 @@ local function Build()
 	local head = Text(page, "GameFontNormalLarge")
 	head:SetPoint("TOPLEFT", 16, -16)
 	head:SetText(RA.TITLE)
-	local about = Text(page, "GameFontHighlight")
-	about:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -8)
-	about:SetText(L.OPT_ABOUT)
+
+	-- Smaller than the name, tick and words (user, 2026-12-24); the same head
+	-- in all of John Dezzer's addons.
+	local power = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+	power:SetSize(20, 20)
+	power:SetPoint("LEFT", head, "RIGHT", 10, 0)
+	local plabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	plabel:SetPoint("LEFT", power, "RIGHT", 1, 0)
+	local function ShowPower(on)
+		power:SetChecked(on)
+		plabel:SetText(on and "The addon is |cff66ff66on|r" or "The addon is |cffff6060off|r")
+	end
+	power:SetScript("OnClick", function(self) RA.db.disabled = not self:GetChecked() or nil if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end end)
+	power:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Reloads the interface.", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	power:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	ShowPower(not ns.turnedOff)
+
+	local ShowNeeded = NeededList(page, 16 + CW, { { addon = "QuestieDB" }, { addon = "Auctionator" } })
 
 	local open = Button(page, L.OPT_OPEN, 170)
-	open:SetPoint("TOPLEFT", about, "BOTTOMLEFT", 0, -12)
+	open:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
 	open:SetScript("OnClick", function()
 		CloseOptions()
 		C_Timer.After(0.1, function() if not ns.UI.IsShown() then ns.UI.Toggle() end end)
@@ -138,73 +234,59 @@ local function Build()
 	reset:SetPoint("LEFT", open, "RIGHT", 8, 0)
 	reset:SetScript("OnClick", function() ns.UI.ResetPosition() end)
 
-	local show = Heading(page, L.OPT_SHOW, open, 20)
-	local mm = Check(page, L.OPT_MINIMAP, show,
-		function() return ns.MinimapButton and ns.MinimapButton.IsShown() end,
-		function(v) if ns.MinimapButton then ns.MinimapButton.SetShown(v) end end)
-	local pins = Check(page, L.OPT_MAP_PINS, mm,
-		function() return RA.db.mapPins end,
-		function(v) ns.UI.SetOption("mapPins", v) end)
-	-- Off by default; off means no table on a mob at all, not even with Alt (user, 2026-12-17).
-	local mobs = Check(page, L.OPT_MOB_DROPS, pins,
-		function() return RA.db.mobDrops == true end,
-		function(v) RA.db.mobDrops = v end)
+	-- The cards and the key scroll under the heading and the buttons.
+	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -12)
+	scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -30, 10)
+	local body = CreateFrame("Frame", nil, scroll)
+	scroll:SetScrollChild(body)
 
-	local listHead = Heading(page, L.OPT_LIST, mobs, 14)
-	local all = Check(page, L.OPT_ALL, listHead,
-		function() return RA.db.all end,
-		function(v) ns.UI.SetOption("all", v) end)
-	local known = Check(page, L.OPT_HIDE_KNOWN, all,
-		function() return RA.db.hideKnown end,
-		function(v) ns.UI.SetOption("hideKnown", v) end)
-
-	-- The source and loot tables, without Alt where ticked (user,
-	-- 2026-12-14); every one on by default, unticked: with Alt as before.
-	local tipsHead = Heading(page, L.OPT_TIPS, known, 14)
-	local last = tipsHead
-	for _, o in ipairs({ { "tipTrade", L.OPT_TIP_TRADE }, { "tipBags", L.OPT_TIP_BAGS },
-		{ "tipMap", L.OPT_TIP_MAP }, { "tipMobs", L.OPT_TIP_MOBS } }) do
+	-- Where a reagent comes from, without Alt where ticked (user, 2026-12-14);
+	-- on by default, unticked: with Alt.
+	for _, o in ipairs({ { "tipTrade", "trade", L.OPT_TIP_TRADE, L.OPT_TIP_TRADE_TIP },
+		{ "tipBags", "bags", L.OPT_TIP_BAGS, L.OPT_TIP_BAGS_TIP } }) do
 		local key = o[1]
-		last = Check(page, o[2], last,
+		Card(body, o[2], o[3], o[4],
 			function() return RA.db[key] ~= false end,
 			function(v) RA.db[key] = v end)
 	end
+	-- Off by default (user, 2026-12-17).
+	Card(body, "mobs", L.OPT_MOBS, L.OPT_MOBS_TIP,
+		function() return RA.db.mobDrops == true end,
+		function(v) RA.db.mobDrops = v end)
+	Card(body, "zone", L.OPT_MAP_PINS, L.OPT_MAP_PINS_TIP,
+		function() return RA.db.mapPins end,
+		function(v) ns.UI.SetOption("mapPins", v) end)
+	Card(body, "all", L.OPT_ALL, L.OPT_ALL_TIP,
+		function() return RA.db.all end,
+		function(v) ns.UI.SetOption("all", v) end)
 
-	local controls = Heading(page, L.OPT_CONTROLS, last, 14)
-	local keyLabel = Text(page, "GameFontHighlight")
-	keyLabel:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -12)
+	body:SetSize(CW, #cards * (CH + GAP) + 34)
+	local keyLabel = Text(body, "GameFontHighlight")
+	keyLabel:SetPoint("TOPLEFT", 0, -#cards * (CH + GAP) - 9)
 	keyLabel:SetText(L.OPT_KEY)
-	keyText = Text(page, "GameFontHighlight", 1, 1, 1)
+	keyText = Text(body, "GameFontHighlight", 1, 1, 1)
 	keyText:SetPoint("LEFT", keyLabel, "RIGHT", 8, 0)
 	keyText:SetWidth(130)
-	keyButton = Button(page, L.OPT_KEY_SET, 110)
+	keyButton = Button(body, L.OPT_KEY_SET, 110)
 	keyButton:SetPoint("LEFT", keyText, "RIGHT", 8, 0)
 	keyButton:SetScript("OnClick", function()
 		listening = true
 		page:EnableKeyboard(true)
 		ShowKey()
 	end)
-	local clear = Button(page, L.OPT_KEY_CLEAR, 80)
+	local clear = Button(body, L.OPT_KEY_CLEAR, 80)
 	clear:SetPoint("LEFT", keyButton, "RIGHT", 6, 0)
 	clear:SetScript("OnClick", ClearKey)
 	page:SetScript("OnKeyDown", OnKey)
 	page:EnableKeyboard(false)
 
-	local howto = Text(page, "GameFontHighlightSmall", 0.85, 0.85, 0.85)
-	howto:SetPoint("TOPLEFT", keyLabel, "BOTTOMLEFT", 0, -18)
-	howto:SetWidth(WIDTH)
-	howto:SetWordWrap(true)
-	howto:SetSpacing(3)
-	howto:SetText(L.OPT_HOWTO)
-
-	local credits = Text(page, "GameFontDisableSmall")
-	credits:SetPoint("TOPLEFT", howto, "BOTTOMLEFT", 0, -20)
-	credits:SetWidth(WIDTH)
-	credits:SetWordWrap(true)
-	credits:SetText(L.OPT_CREDITS)
-
 	-- Hidden until the Options window shows it, so OnShow runs on every opening.
-	page:SetScript("OnShow", Refresh)
+	page:SetScript("OnShow", function()
+		ShowNeeded()
+		Refresh()
+	end)
+	for _, b in ipairs({ open, reset, keyButton, clear }) do b:SetEnabled(not ns.turnedOff) end
 	page:SetScript("OnHide", function() if listening then StopListening() end end)
 	page:Hide()
 
@@ -215,6 +297,8 @@ local function Build()
 		InterfaceOptions_AddCategory(page)
 	end
 end
+
+Options.Build = Build   -- Core.lua, while the addon is turned off
 
 function Options.Open()
 	if not page then return end

@@ -1032,15 +1032,15 @@ local function AltOnly()
 end
 
 -- Without Alt where the Options say so (user, 2026-12-14: "nobody will hold
--- Alt"): the profession window, the bags, the world map's list, the mobs.
+-- Alt"): the profession window, the bags.
 -- Each on by default; off, back to Alt. Elsewhere (auction house, chat
 -- links) still Alt.
 local PLACES = {
 	{ "tipTrade", { "TradeSkill", "Craft", "Profession" } },
 	{ "tipBags", { "ContainerFrame", "BankFrame", "BagAssistantBankView" } },
-	{ "tipMap", { "RecipeAssistantMapPanel" } },
-	-- The addon's own window and its list: always (user, 2026-12-20).
-	{ true, { "RecipeAssistantFrame", "RecipeAssistantList" } },
+	-- The addon's own window, its list and the world map's: always (user,
+	-- 2026-12-20, 2026-12-24).
+	{ true, { "RecipeAssistantFrame", "RecipeAssistantList", "RecipeAssistantMapPanel" } },
 }
 local function Always(tip)
 	local db = ns.RA and ns.RA.db
@@ -1060,12 +1060,7 @@ local function Always(tip)
 	end
 	return false
 end
-local function MobsAlways()
-	local db = ns.RA and ns.RA.db
-	return db and db.tipMobs ~= false
-end
--- Options' "What mobs drop" (user, 2026-12-17): unticked, no table on a
--- mob at all, with Alt or without.
+-- Options' "What a mob drops": on or off, no Alt (user, 2026-12-24).
 local function MobsOn()
 	local db = ns.RA and ns.RA.db
 	return db and db.mobDrops == true
@@ -1483,13 +1478,18 @@ local function AhTrend(item)
 	local fn = AuctionHouseAssistant_MarketTrend
 	if type(fn) ~= "function" then return nil end
 	local ok, t = pcall(fn, item)
-	return ok and type(t) == "table" and t.dir and t or nil
+	return ok and type(t) == "table" and (t.dir or t.last) and t or nil
 end
 -- its move, as Market moves writes it: a coloured percent, brighter when the
--- demand moves with it
+-- demand moves with it; grey: the last scan alone, a small move or one the
+-- scan before did not show (user, 2026-12-24: empty cells looked like no data)
 local function TrendText(t)
 	if not t then return "" end
-	local pct = math.floor(t.price * 100 + (t.price >= 0 and 0.5 or -0.5))
+	if not t.dir then
+		local pct = math.floor(t.last * 100 + 0.5)
+		return "|cff999999" .. (pct == 0 and "0%" or ("%+d%%"):format(pct)) .. "|r"
+	end
+	local pct = math.floor(t.price * 100 + 0.5)
 	local c = t.dir > 0 and (t.verdict and "|cff40ff40" or "|cff8fd88f") or (t.verdict and "|cffff4040" or "|cffd88f8f")
 	return c .. ("%+d%%"):format(pct) .. "|r"
 end
@@ -1633,8 +1633,7 @@ end
 -- the lines other addons add (Questie's kills) (user, 2026-12-14: it sat
 -- in a tooltip of its own over the mob's). A frame after the tooltip is
 -- set, so the others' lines are in first; drawn again when the game sets
--- the tooltip anew. Without Alt when Options say so (MobsAlways); with
--- Alt, let go and the tooltip is set again without it.
+-- the tooltip anew.
 local function OnTooltipUnit(tip)
 	local _, unit = tip:GetUnit()
 	if Secret(unit) then return end
@@ -1655,14 +1654,10 @@ local function OnTooltipUnit(tip)
 	R.DrawLoot(tip, unpack(tables))
 end
 
-local function MobWanted()
-	return MobsOn() and (MobsAlways() or (IsAltKeyDown and IsAltKeyDown()))
-end
-
 -- The mob under the mouse: its table into the tooltip, once per setting.
 local function DrawMob()
 	local tip = GameTooltip
-	if not (tip:IsShown() and MobWanted()) then return end
+	if not (tip:IsShown() and MobsOn()) then return end
 	local _, u = tip:GetUnit()
 	if Secret(u) or not (u and UnitIsUnit(u, "mouseover")) then return end
 	local guid = UnitGUID(u)
@@ -1731,14 +1726,6 @@ local function HookMobTooltip()
 	end)
 	GameTooltip:HookScript("OnShow", DrawNodeSoon)
 	GameTooltip:HookScript("OnHide", function(self) self.raMob, self.raNode = nil, nil end)
-end
-
--- Alt let go with the table shown by Alt: the tooltip set again, without it.
-local function MobAltUp()
-	local tip = GameTooltip
-	if MobsAlways() or not (tip:IsShown() and tip.raMob) then return end
-	local _, u = tip:GetUnit()
-	if u and not Secret(u) and UnitIsUnit(u, "mouseover") then pcall(tip.SetUnit, tip, "mouseover") end
 end
 
 -- The table drawn at the tooltip's end, under a thin gap.
@@ -1859,10 +1846,10 @@ function R.ZoneFarm(map)
 							sx, sy, sn = sx + q[2], sy + q[3], sn + 1
 						end
 					end
-					-- its loot's biggest price move, as the coin's label
+					-- its loot's biggest price move, as the coin's label (none in grey)
 					local trend
 					for _, e in ipairs(list) do
-						if e.trend and e.reagent and (not trend or math.abs(e.trend.price) > math.abs(trend.price)) then
+						if e.trend and e.trend.dir and e.reagent and (not trend or math.abs(e.trend.price) > math.abs(trend.price)) then
 							trend = e.trend
 						end
 					end
@@ -2087,7 +2074,7 @@ local SORT_BY = {
 	end,
 	rate = function(e) return e.chance end,
 	price = function(e) return e.price end,
-	trend = function(e) return e.trend and e.trend.price end,
+	trend = function(e) return e.trend and (e.trend.dir and e.trend.price or e.trend.last) end,
 	mobs = function(e) return #e.mobs end,
 	have = function(e) return e.have end,
 }
@@ -2095,6 +2082,11 @@ function R.SortItems(list, key, desc)
 	local by = key and SORT_BY[key]
 	if not by then return list end
 	table.sort(list, function(a, b)
+		-- by Trend: the confirmed moves first, the grey ones after them
+		if key == "trend" then
+			local ca, cb = a.trend and a.trend.dir and true or false, b.trend and b.trend.dir and true or false
+			if ca ~= cb then return ca end
+		end
 		local x, y = by(a), by(b)
 		if x == nil or y == nil then
 			if x ~= y then return x ~= nil end
@@ -2339,8 +2331,8 @@ if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_HEALTH", "tar
 else pcall(ev.RegisterEvent, ev, "UNIT_HEALTH") end
 pcall(ev.RegisterEvent, ev, "LOOT_OPENED")
 pcall(ev.RegisterEvent, ev, "START_LOOT_ROLL")
-pcall(ev.RegisterEvent, ev, "MODIFIER_STATE_CHANGED")
-ev:SetScript("OnEvent", function(_, event, unit, ...)
+ev:SetScript("OnEvent", function(self, event, unit)
+	if ns.turnedOff then self:UnregisterAllEvents() return end -- Core.lua
 	if event == "UNIT_HEALTH" then
 		if unit == "target" then OnKill() end
 		return
@@ -2353,14 +2345,6 @@ ev:SetScript("OnEvent", function(_, event, unit, ...)
 	end
 	if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
 		LearnReagents()
-	elseif event == "MODIFIER_STATE_CHANGED" then
-		-- Alt pressed over a mob: its table now (user, 2026-12-13: "only
-		-- with Alt held, not all the time"); let go, it goes at once
-		local key, down = unit, ...
-		if key ~= "LALT" and key ~= "RALT" then return end
-		if MobsAlways() then return end -- shown without Alt (Options)
-		if down ~= 1 then MobAltUp() return end
-		DrawMob()
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then
 		Learn("mouseover")
 		DrawMobSoon()

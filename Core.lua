@@ -1102,14 +1102,29 @@ local EVENTS = {
 	"MERCHANT_SHOW", "MERCHANT_UPDATE", "GET_ITEM_INFO_RECEIVED",
 }
 for _, name in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, name) end
-ev:SetScript("OnEvent", function(_, event, arg1)
+ev:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
 		RecipeAssistantDB = type(RecipeAssistantDB) == "table" and RecipeAssistantDB or {}
 		RA.db = RecipeAssistantDB
 		if RA.db.mapPins == nil then RA.db.mapPins = true end
-		if RA.db.hideKnown == nil then RA.db.hideKnown = true end
+		-- The Quest and Drop parts are folded until you open them (user,
+		-- 2026-12-24: too many open parts to take in); then as you left them.
+		if RA.db.questShut == nil then RA.db.questShut = true end
+		if RA.db.dropShut == nil then RA.db.dropShut = true end
+		RA.db.hideKnown = true   -- always, no longer an option (user, 2026-12-24)
 		RecipeAssistantPrices = type(RecipeAssistantPrices) == "table" and RecipeAssistantPrices or {}
+		-- Turned off in its options (user, 2026-12-24): no event is followed
+		-- and nothing is hooked or shown but the options page, to turn it on.
+		if RA.db.disabled then
+			ns.turnedOff = true
+			self:UnregisterAllEvents()
+			self:RegisterEvent("PLAYER_LOGIN")
+		end
+		return
+	end
+	if ns.turnedOff then
+		ns.Options.Build()
 		return
 	end
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
