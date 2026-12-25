@@ -1,4 +1,4 @@
--- Recipe Assistant: on the world map, a pin at each vendor that sells a
+-- Professions Assistant: on the world map, a pin at each vendor that sells a
 -- recipe for you (the table's choice of professions; known recipes left
 -- out), only those with a recipe to learn now (a green dot). Hover a
 -- pin for its recipes; click it for the waypoint.

@@ -1,4 +1,4 @@
-# Recipe Assistant
+# Professions Assistant
 
 For World of Warcraft Forever.
 
@@ -11,7 +11,7 @@ For World of Warcraft Forever.
 - **[Auctionator](https://www.curseforge.com/wow/addons/auctionator)**: the
   auction prices of reagents.
 
-Recipe Assistant still loads without them, with those parts left out. Also
+Professions Assistant still loads without them, with those parts left out. Also
 used when installed: **[Auction House Assistant](https://github.com/johndezzer/AuctionHouseAssistant)** (the price moves of
 reagents), **[Quest Assistant](https://github.com/johndezzer/QuestAssistant)** or **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** (an arrow to the waypoint).
 
@@ -20,7 +20,7 @@ reagents), **[Quest Assistant](https://github.com/johndezzer/QuestAssistant)** o
 Levelling a profession means hunting for recipes: some vendor in some town
 sells the one you need, a mob somewhere drops another, and the trainer for
 your next rank is on the other continent. Then you need the reagents, and
-you need to know whether crafting is even worth it. Recipe Assistant shows
+you need to know whether crafting is even worth it. Professions Assistant shows
 all of that for your professions, nearest first, and puts a waypoint on
 whatever you click.
 
@@ -37,17 +37,17 @@ with a tile for each of your professions on top: your skill and how many
 recipes you can learn now and later. Below, two ways to look:
 
 - **Recipes tab.** The chosen profession's recipes from the lowest skill
-  up, each with its cost and the nearest vendor's place and distance.
-  Click a recipe to see every zone that sells it and the vendors there,
-  your continent first. The cost is the price you saw at a vendor
-  (remembered for all your characters), or an estimate until you've seen
-  it.
+  up, sold by vendors or taught by trainers, each with its cost and the
+  nearest vendor's or trainer's place and distance. Click a recipe to see
+  every zone that has it and who sells or teaches it there, your continent
+  first. The cost is the trainer's fee, or the price you saw at a vendor
+  (remembered for all your characters), an estimate until you've seen it.
 - **Ranks ahead.** On top of the Recipes tab: Journeyman, Expert, Artisan,
   the skill each needs, the trainer, where and how far. No more hitting the
   skill cap and wondering where the next trainer is.
 - **Zones tab.** The zones with the most recipes to learn now, first: their
-  levels, vendors, and recipes now / later / known. Click a zone to see its
-  vendors and what each sells for you. Handy when you're heading to a town
+  levels, vendors and trainers, and recipes now / later. Click a zone to see
+  who is there and what each has for you. Handy when you're heading to a town
   anyway.
 - **Colours.** Green: learn it now. Red: not yet (more skill, a level or
   reputation). Grey: you know it.
@@ -104,7 +104,7 @@ Click a vendor, a zone or a mob anywhere in the window or on the map: the
 game's own map pin goes there and the map opens on that zone. With Quest
 Assistant or TomTom, an arrow points the way.
 
-The Options page (Esc > Options > AddOns > Recipe Assistant) has a card with a
+The Options page (Esc > Options > AddOns > Professions Assistant) has a card with a
 picture for each setting: all professions or only yours, the world map's coin
 tab, what a mob drops in its tooltip (off at first), and where a reagent's
 tooltip says where to get it: the profession window, your bags and bank
@@ -127,7 +127,7 @@ goods and recipes) are from **[forever-db](https://github.com/Woulve/forever-db)
 **Fatedfr** (https://github.com/Woulve/forever-db), GPL v3. It merges the
 Drop Tables contributors' WoW Forever loot counts (CC BY-SA 4.0), QuestieDB,
 VMaNGOS, cMaNGOS, pfQuest and AllTheThings; their licences are in
-`LICENSE-ForeverDB/`. Thank you all! Recipe Assistant keeps its own copy and
+`LICENSE-ForeverDB/`. Thank you all! Professions Assistant keeps its own copy and
 does not need ForeverDB installed. That file is GPL v3, as forever-db is.
 
 Which mobs have been killed on WoW Forever comes from **[Drop Tables](https://github.com/valcheffnet/DropTables)**,
@@ -135,13 +135,13 @@ the counts of the Forever Drop Tables contributors (CC BY-SA 4.0): both drop
 lists show only those mobs. Thank you!
 
 The recipe and vendor database is from **[What's Training?](https://www.curseforge.com/wow/addons/whats-training)** by **Sveng**
-(MIT licence, see `LICENSE-WhatsTraining.txt`). Thank you! Recipe Assistant
+(MIT licence, see `LICENSE-WhatsTraining.txt`). Thank you! Professions Assistant
 keeps its own copy in `Data/` and does not need What's Training? installed.
 
 The levels of the zones Forever added (Hyjal, Zephras Isle, Riverglades,
 Shen'dralas) and the fish each zone's waters give (`Data/FishZones.lua`) and the skill each herb and ore needs
 (`Data/NodeSkill.lua`) are from **[Zone Info: Forever](https://www.curseforge.com/wow/addons/zone-info-forever)** by **Vaniron**.
-Thank you! Recipe Assistant keeps its own copy and does not need Zone Info:
+Thank you! Professions Assistant keeps its own copy and does not need Zone Info:
 Forever installed.
 
 **[Auctionator](https://www.curseforge.com/wow/addons/auctionator)** by **plusmouse** and **Borjamacare**: the auction prices of

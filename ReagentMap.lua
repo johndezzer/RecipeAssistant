@@ -1,4 +1,4 @@
--- Recipe Assistant: an Alt-clicked reagent's source on the world map as
+-- Professions Assistant: an Alt-clicked reagent's source on the world map as
 -- small dots (user, 2026-12-13: "show where it drops, but don't litter
 -- every zone"). One item at a time, only on the zone map you look at, only
 -- the source Alt-click chose: its vendor, every node it is gathered from, or

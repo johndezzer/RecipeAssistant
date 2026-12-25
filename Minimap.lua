@@ -1,11 +1,11 @@
--- Recipe Assistant: the minimap button, as other addons have theirs
+-- Professions Assistant: the minimap button, as other addons have theirs
 -- (LibDataBroker + LibDBIcon, bundled in libs/): left-click the window,
 -- right-click the Options page, drag it round the minimap. Minimap button
 -- collectors and broker displays pick it up too.
 local _, ns = ...
 local RA, L = ns.RA, ns.L
 
-local NAME = "RecipeAssistant"
+local NAME = "ProfessionsAssistant"
 local ICON = "Interface\\Icons\\Trade_BlackSmithing"
 
 local LDB = LibStub and LibStub("LibDataBroker-1.1", true)

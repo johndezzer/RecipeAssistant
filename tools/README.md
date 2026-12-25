@@ -15,10 +15,10 @@ To run them by hand, with ForeverDB's files in a folder (and, for the drop
 lists to keep only mobs killed on WoW Forever, Drop Tables'
 `DropTables_Data` folder):
 
-    luajit tools/import_foreverdb.lua "<ForeverDB folder>" "<path>/RecipeAssistant" "<DropTables_Data folder>"
+    luajit tools/import_foreverdb.lua "<ForeverDB folder>" "<path>/ProfessionsAssistant" "<DropTables_Data folder>"
 
 and with What's Training? and its `WhatsTraining_RecipeSources` addon in the
-AddOns folder, next to RecipeAssistant:
+AddOns folder, next to ProfessionsAssistant:
 
     luajit tools/import_whatstraining.lua "<path>/Interface/AddOns"
 

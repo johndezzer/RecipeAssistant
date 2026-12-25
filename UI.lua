@@ -1,4 +1,4 @@
--- Recipe Assistant: the windows. The zone table (as Quest Assistant's zone
+-- Professions Assistant: the windows. The zone table (as Quest Assistant's zone
 -- table: your zone first, then the nearest), and beside it the vendors of the
 -- zone picked, each with the recipes it sells for you.
 local _, ns = ...
@@ -1493,7 +1493,7 @@ function FillDropList()
 					else
 						Put(mr, "lvl", "?", nil, 0.6, 0.6, 0.6)   -- QuestieDB has no level for it
 					end
-					if mob.rate then Put(mr, "rate", ("%.1f%%"):format(mob.rate)) end
+					if mob.rate then Put(mr, "rate", ns.Reagents.Percent(mob.rate)) end
 					if mob.yards then Put(mr, "where", Coords(mob.x, mob.y)) end
 					PutDist(mr, "dist", mob.yards)
 					if mob.map then
@@ -1786,7 +1786,7 @@ function UI.Refresh()
 	local t0, m0 = perf and debugprofilestop(), perf and collectgarbage("count")
 	UI.RefreshNow()
 	if perf then
-		print(("|cffffd100Recipe Assistant|r refresh %.1f ms, %.0f KB"):format(debugprofilestop() - t0,
+		print(("|cffffd100Professions Assistant|r refresh %.1f ms, %.0f KB"):format(debugprofilestop() - t0,
 			collectgarbage("count") - m0))
 	end
 end
@@ -2116,15 +2116,17 @@ function UI.IsShown() return main and main:IsShown() or false end
 -- The key binding (Bindings.xml) calls this.
 function RecipeAssistant_Toggle() UI.Toggle() end
 
--- "/recipes": the window; "/recipes options": the Options page.
+-- "/recipes" or "/professions": the window; "/recipes options": the Options page.
 SLASH_RECIPEASSISTANT1 = "/recipes"
 SLASH_RECIPEASSISTANT2 = "/recipeassistant"
+SLASH_RECIPEASSISTANT3 = "/professions"
+SLASH_RECIPEASSISTANT4 = "/professionsassistant"
 SlashCmdList.RECIPEASSISTANT = function(msg)
 	msg = strtrim(msg or ""):lower()
 	if (msg == "options" or msg == "config" or msg == "settings") and ns.Options then
 		ns.Options.Open()
 	elseif msg == "perf" then
-		print("|cffffd100Recipe Assistant|r perf " .. (UI.TogglePerf() and "on" or "off"))
+		print("|cffffd100Professions Assistant|r perf " .. (UI.TogglePerf() and "on" or "off"))
 	else
 		UI.Toggle()
 	end

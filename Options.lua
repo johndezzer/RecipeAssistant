@@ -1,8 +1,8 @@
--- Recipe Assistant: its page in Options > AddOns. The window (open it, put
+-- Professions Assistant: its page in Options > AddOns. The window (open it, put
 -- it back), the addon on or off, the addons it needs, a card with a picture
 -- for each setting (user, 2026-12-24: "a heap of text, not even miniatures"),
 -- the key that opens the window (set here or in Key Bindings).
-local _, ns = ...
+local ADDON, ns = ...
 local RA, L = ns.RA, ns.L
 local Options = {}
 ns.Options = Options
@@ -44,7 +44,7 @@ local function Card(parent, pic, name, text, get, set)
 	local t = card:CreateTexture(nil, "ARTWORK")
 	t:SetPoint("TOPRIGHT", -4, -4)
 	t:SetSize(PW, PH)
-	t:SetTexture("Interface\\AddOns\\RecipeAssistant\\Media\\Options\\" .. pic)
+	t:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Media\\Options\\" .. pic)
 	t:SetTexCoord(0, 984 / 1024, 0, 1)
 	local c = CreateFrame("CheckButton", nil, card, "UICheckButtonTemplate")
 	c:SetSize(26, 26)

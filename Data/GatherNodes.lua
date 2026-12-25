@@ -1,4 +1,4 @@
--- Recipe Assistant: what is gathered (herbs, ore, stone, the gems and the
+-- Professions Assistant: what is gathered (herbs, ore, stone, the gems and the
 -- herbs found with them) and its nodes, QuestieDB's object ids (from
 -- tools/, QuestieDB's data). Only these nodes stand for such an item: not
 -- chests, not mobs, not vendors (user, 2026-12-13).

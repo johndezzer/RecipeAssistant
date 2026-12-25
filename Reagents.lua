@@ -1,4 +1,4 @@
--- Recipe Assistant: where a reagent comes from, in a line or two on its
+-- Professions Assistant: where a reagent comes from, in a line or two on its
 -- tooltip (user, 2026-12-13: "short, not a sheet"). Bought: the nearest
 -- vendor who always has it (not one who sells two or three now and then).
 -- Not bought: where it is gathered, who drops it, the quest that gives it.
@@ -682,11 +682,12 @@ R.DROP_ROWS, R.MOB_COLORS = DROP_ROWS, MOB_COLORS
 local function Swatch(c)
 	return ("|TInterface\\Buttons\\WHITE8X8:9:9:0:0:8:8:0:8:0:8:%d:%d:%d|t "):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
 end
+-- Names no wider than what is under them (user, 2026-12-25): Lvl, %, Dist.
 local HEADS = {
-	vendor = { { "name", "Vendor" }, { "zone", "Zone" }, { "dist", "Distance" } },
-	gather = { { "name", "Node" }, { "zone", "Zone" }, { "dist", "Distance" } },
-	drop = { { "name", "Mob" }, { "levels", "Level" }, { "rate", "Chance" }, { "zone", "Zone" }, { "dist", "Distance" } },
-	fish = { { "name", "Zone" }, { "pools", "School spots" }, { "dist", "Distance" } },
+	vendor = { { "name", "Vendor" }, { "zone", "Zone" }, { "dist", "Dist" } },
+	gather = { { "name", "Node" }, { "zone", "Zone" }, { "dist", "Dist" } },
+	drop = { { "name", "Mob" }, { "levels", "Lvl" }, { "rate", "%" }, { "zone", "Zone" }, { "dist", "Dist" } },
+	fish = { { "name", "Zone" }, { "pools", "Spots" }, { "dist", "Dist" } },
 }
 
 -- how far, or the continent's name when it is another one
@@ -701,7 +702,7 @@ local function Far(place)
 end
 
 local function Cells(s, row)
-	return { name = row.name or "?", levels = row.levels or "", rate = row.rate and (math.floor(row.rate + 0.5) .. "%") or "",
+	return { name = row.name or "?", levels = row.levels or "", rate = row.rate and R.Percent(row.rate) or "",
 		zone = row.place and RA.ZoneName(row.place[1]) or "", dist = Far(row.place),
 		pools = row.pools and tostring(row.pools) or "" }
 end
@@ -890,30 +891,43 @@ local function Measure(tip, t)
 	return total + PADX * 2
 end
 
--- Place, from line `first`, `width` wide: the room over the text's spread
--- evenly on the columns (user, 2026-12-13: "the whole width of the window").
-local function Place(tip, t, first, width, offset)
+-- The tooltip as wide as the table, inset at each side, and no more. The game
+-- adds its own edges to the least width asked for: the table's alone first, the
+-- edges too only if it came out narrower.
+local function Widen(tip, need, inset)
+	local full = need + inset * 2
+	if tip.SetMinimumWidth then
+		tip.raWide = true
+		tip:SetMinimumWidth(need)
+		tip:Show()
+		if tip:GetWidth() < full - 0.5 then
+			tip:SetMinimumWidth(full)
+			tip:Show()
+		end
+	end
+	if tip:GetWidth() < full then tip:SetWidth(full) end
+end
+
+-- Place, from line `first`: each column as wide as what is in it, no more,
+-- also in a wider tooltip (user, 2026-12-25: no empty room in the columns).
+local function Place(tip, t, first, offset)
 	local name = tip:GetName()
 	offset = offset or 0
 	local lines, made, widths = t.lines, t.made, t.widths
 	local n = #t.heads
-	local total = 0
-	for ci = 1, n do total = total + widths[ci] + (ci < n and GAP or 0) end
-	local extra = math.max(0, width - PADX * 2 - total) / n
-	local x, at = {}, 0
+	local x, total = {}, 0
 	for ci = 1, n do
-		widths[ci] = widths[ci] + extra
-		x[ci] = at + offset
-		at = at + widths[ci] + (ci < n and GAP or 0)
+		x[ci] = total + offset
+		total = total + widths[ci] + (ci < n and GAP or 0)
 	end
-	total = at
 	for li = 1, #lines do
 		local anchor = _G[name .. "TextLeft" .. (first + li - 1)]
 		anchor.raNext = _G[name .. "TextLeft" .. (first + li)]
 		for ci, fs in ipairs(made[li]) do
 			-- every column's text at its left, the same way in from its line
 			-- (user, 2026-12-13)
-			fs:SetWidth(widths[ci] + 1)
+			-- a little over its text, in the room before the line: never cut
+			fs:SetWidth(widths[ci] + PADX - 1)
 			fs:SetJustifyH("LEFT")
 			fs:SetPoint("LEFT", anchor, "LEFT", x[ci], 0)
 		end
@@ -1112,25 +1126,13 @@ function R.OnTooltipItem(tip, item)
 	local left = _G[tip:GetName() .. "TextLeft1"]
 	local inset = left and left:GetLeft() and tip:GetLeft() and (left:GetLeft() - tip:GetLeft()) or 10
 	-- wide enough for the table, also when another addon adds a line later
-	if need > 0 then
-		if tip.SetMinimumWidth then
-			tip.raWide = true
-			tip:SetMinimumWidth(need + inset * 2)
-			tip:Show()
-		end
-		if tip:GetWidth() < need + inset * 2 then tip:SetWidth(need + inset * 2) end
-	end
-	-- then as wide as the tooltip is
+	if need > 0 then Widen(tip, need, inset) end
 	if #tables > 0 then
 		tip.raStale = false
 		Opaque(tip)
-		-- its frame on the line the text above starts from, the same in from
-		-- the right (user, 2026-12-13: "the same indent as the text above")
-		local margin = inset
-		if tip:GetWidth() < need + margin * 2 then tip:SetWidth(need + margin * 2) end
-		if tip.SetMinimumWidth then tip:SetMinimumWidth(need + margin * 2) end
-		local width = tip:GetWidth() - margin * 2
-		for _, t in ipairs(tables) do Place(tip, t, t.first, width, PADX) end
+		-- its frame on the line the text above starts from
+		-- (user, 2026-12-13: "the same indent as the text above")
+		for _, t in ipairs(tables) do Place(tip, t, t.first, PADX) end
 	end
 end
 
@@ -1471,7 +1473,7 @@ end
 local function AhPrice(item)
 	local api = Auctionator and Auctionator.API and Auctionator.API.v1
 	if not (api and api.GetAuctionPriceByItemID) then return nil end
-	local ok, v = pcall(api.GetAuctionPriceByItemID, "RecipeAssistant", item)
+	local ok, v = pcall(api.GetAuctionPriceByItemID, "ProfessionsAssistant", item)
 	return ok and type(v) == "number" and v > 0 and v or nil
 end
 local function AhTrend(item)
@@ -1531,14 +1533,13 @@ local function ItemLabel(item)
 end
 R.ItemLabel = ItemLabel
 
--- a chance as shown: whole from 10%, one decimal under, "<0.1%" below that
+-- a chance as shown: to a tenth; under one "<0.1%", never 0 (user, 2026-12-25)
 function R.Percent(c)
-	if c >= 10 then return ("%d%%"):format(c + 0.5) end
 	if c >= 0.1 then return ("%.1f%%"):format(c) end
 	return "<0.1%"
 end
 
-local LOOT_HEADS = { { "name", "Drop" }, { "rate", "Chance" }, { "price", "Price" }, { "trend", "Trend" } }
+local LOOT_HEADS = { { "name", "Drop" }, { "rate", "%" }, { "price", "Price" }, { "trend", "Trend" } }
 -- the table: its columns as the item tooltips' (user, 2026-12-13: "a table,
 -- thin borders: the name apart, the price apart, the trend apart")
 local function LootTable(list, perKill, title)
@@ -1776,15 +1777,10 @@ function R.DrawLoot(tip, ...)
 		else need = Measure(tip, ts[1]) end
 		local left = _G[tip:GetName() .. "TextLeft1"]
 		local inset = left and left:GetLeft() and tip:GetLeft() and (left:GetLeft() - tip:GetLeft()) or 10
-		if tip.SetMinimumWidth then
-			tip.raWide = true
-			tip:SetMinimumWidth(need + inset * 2)
-			tip:Show()
-		end
-		if tip:GetWidth() < need + inset * 2 then tip:SetWidth(need + inset * 2) end
+		Widen(tip, need, inset)
 		tip.raStale = false
 		Opaque(tip)
-		for k, t in ipairs(ts) do Place(tip, t, firsts[k], tip:GetWidth() - inset * 2, PADX) end
+		for k, t in ipairs(ts) do Place(tip, t, firsts[k], PADX) end
 	end
 end
 R.LootTable = LootTable

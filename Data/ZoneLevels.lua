@@ -1,4 +1,4 @@
--- Recipe Assistant: the levels of the world's zones, by uiMap (min, max).
+-- Professions Assistant: the levels of the world's zones, by uiMap (min, max).
 -- This client cannot tell them. The classic zones: their usual levels. The
 -- zones Forever added (Hyjal, Zephras Isle, Riverglades, Shen'dralas):
 -- from Zone Info: Forever by Vaniron, with thanks.

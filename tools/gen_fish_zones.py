@@ -1,4 +1,4 @@
-# Recipe Assistant: the fish of each zone, from Zone Info: Forever by Vaniron
+# Professions Assistant: the fish of each zone, from Zone Info: Forever by Vaniron
 # (its ZONE_FISH table: what fishing catches in each zone's waters; the crates
 # left out). Writes Data/FishZones.lua. Usage: gen_fish_zones.py <ZoneInfoForever.lua> <out>
 import re, sys

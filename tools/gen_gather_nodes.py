@@ -32,7 +32,7 @@ for k in meta:
         if o in objname: names.add(objname[o])
     ids=sorted(o for n in names for o in byname.get(n,[]))
     if ids: out[it]=(iname,sorted(names),ids)
-lines=["-- Recipe Assistant: what is gathered (herbs, ore, stone, the gems and the","-- herbs found with them) and its nodes, QuestieDB's object ids (from","-- tools/, QuestieDB's data). Only these nodes stand for such an item: not","-- chests, not mobs, not vendors (user, 2026-12-13).","local _, ns = ...","ns.GatherNodes = {"]
+lines=["-- Professions Assistant: what is gathered (herbs, ore, stone, the gems and the","-- herbs found with them) and its nodes, QuestieDB's object ids (from","-- tools/, QuestieDB's data). Only these nodes stand for such an item: not","-- chests, not mobs, not vendors (user, 2026-12-13).","local _, ns = ...","ns.GatherNodes = {"]
 for it in sorted(out):
     n,names,ids=out[it]
     lines.append("\t[%d] = { %s }, -- %s: %s"%(it,", ".join(map(str,ids)),n,", ".join(names)))

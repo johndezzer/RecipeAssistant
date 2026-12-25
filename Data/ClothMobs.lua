@@ -1,4 +1,4 @@
--- Recipe Assistant: the mobs each cloth drops from (QuestieDB has none for
+-- Professions Assistant: the mobs each cloth drops from (QuestieDB has none for
 -- cloth): hostile humanoid and undead camps by faction, demons for Felcloth,
 -- in the cloth's levels. Made by tools/gen_cloth_mobs.py from QuestieDB.
 local _, ns = ...

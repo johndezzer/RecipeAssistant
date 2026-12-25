@@ -19,10 +19,10 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out Recipe Assistant
+      - name: Check out Professions Assistant
         uses: actions/checkout@v5
         with:
-          path: addons/RecipeAssistant
+          path: addons/ProfessionsAssistant
           persist-credentials: false
 
       - name: Get forever-db, Drop Tables and What's Training?
@@ -36,13 +36,13 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q luajit
 
       - name: Import
-        working-directory: addons/RecipeAssistant
+        working-directory: addons/ProfessionsAssistant
         run: |
           luajit tools/import_foreverdb.lua ../../src/forever-db/ForeverDB . ../../src/DropTables/DropTables_Data
           luajit tools/import_whatstraining.lua ..
 
       - name: Commit if anything changed
-        working-directory: addons/RecipeAssistant
+        working-directory: addons/ProfessionsAssistant
         env:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

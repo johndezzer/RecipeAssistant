@@ -1,4 +1,4 @@
--- Recipe Assistant: the recipes you can buy, by zone and vendor, nearest
+-- Professions Assistant: the recipes you can buy, by zone and vendor, nearest
 -- first. The data is our own copy of What's Training?'s database (by Sveng,
 -- MIT; see Data/ and tools/import_whatstraining.lua). This file: your
 -- professions and recipes, distances, the zone list, waypoints.
@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local RA = {}
 ns.RA = RA
 
-RA.TITLE = "Recipe Assistant"
+RA.TITLE = "Professions Assistant"   -- was Recipe Assistant (user, 2026-12-25): the code keeps its old names, and the saved tables
 local L = ns.L
 
 -- ------------------------------------------------------------ small helpers
@@ -211,7 +211,7 @@ end
 
 -- ------------------------------------------------------------ the data, indexed
 local bySpell      -- spell -> { recipe = catalog entry, prof = skill line }
-local vendorsOf    -- source index -> { spell, ... } (recipes it sells)
+local vendorsOf    -- source index -> { spell, ... } (recipes it sells or, a trainer, teaches)
 local extraSources = {}   -- "q<npc>" -> a vendor from Questie, as our sources
 
 -- QuestieDB's helpers (Reagents.lua), when it is installed
@@ -272,11 +272,19 @@ local function Index()
 		for _, recipe in ipairs(list) do bySpell[recipe.spell] = { recipe = recipe, prof = prof } end
 	end
 	for spell, facts in pairs(ns.RecipeSources or {}) do
-		if facts.vendors and bySpell[spell] then
-			for _, index in ipairs(facts.vendors) do
-				local list = vendorsOf[index]
-				if not list then list = {}; vendorsOf[index] = list end
-				list[#list + 1] = spell
+		-- those who sell it, and the trainers who teach it (user, 2026-12-25:
+		-- Silk Bandage, a trainer's, was nowhere in the lists)
+		if bySpell[spell] then
+			local seen = {}
+			for _, from in ipairs({ facts.vendors or {}, facts.trainers or {} }) do
+				for _, index in ipairs(from) do
+					if not seen[index] then
+						seen[index] = true
+						local list = vendorsOf[index]
+						if not list then list = {}; vendorsOf[index] = list end
+						list[#list + 1] = spell
+					end
+				end
 			end
 		end
 	end
@@ -448,6 +456,18 @@ local function RecipeStatus(recipe, prof, skillsNow, knownRank)
 	return "now"
 end
 
+-- Taught by a trainer, sold by none.
+local function TrainerOnly(recipe)
+	local facts = (ns.RecipeSources or {})[recipe.spell]
+	return facts and facts.trainers and not facts.vendors and true or false
+end
+
+-- A trainer's recipe of a specialization (Weaponsmith, Gnomish Engineer...)
+-- you don't have: he won't teach it to you.
+local function OtherSpec(recipe)
+	return recipe.spec and TrainerOnly(recipe) and not Known(recipe.spec) or false
+end
+
 -- A higher rank (Expert...) takes the lower ones from the spellbook: what a
 -- known rank covers.
 local function KnownRanks(skillsNow)
@@ -486,27 +506,34 @@ function RA.BuildZones(opts)
 	local zones, byMap = {}, {}
 	local search = opts.search and opts.search ~= "" and opts.search or nil
 	local sources = ns.Sources or {}
+	-- A recipe as the lists show it, or false: worked out once, however many
+	-- have it (a trainer's recipe has some twenty trainers).
+	local function ListEntry(spell)
+		local e = bySpell[spell]
+		local recipe = e.recipe
+		if recipe.rank then return false end   -- a rank (Expert...) is no recipe: RA.NextRank
+		if opts.prof and e.prof ~= opts.prof then return false end
+		if recipe.faction and recipe.faction ~= faction then return false end
+		local status = RecipeStatus(recipe, e.prof, skillsNow, knownRank[e.prof])
+		if status == "other" and not opts.all or status == "known" and opts.hideKnown then return false end
+		if OtherSpec(recipe) then return false end
+		local name = SpellName(spell) or ("#" .. spell)
+		if search and not name:lower():find(search, 1, true)
+			and not RA.ProfessionName(e.prof):lower():find(search, 1, true) then return false end
+		return { spell = spell, recipe = recipe, prof = e.prof, name = name, status = status }
+	end
+	local entries = {}
 	for index, spells in pairs(vendorsOf) do
 		local src = sources[index] or extraSources[index]
 		if src and (src.side == nil or src.side == faction) then
 			local recipes = {}
 			for _, spell in ipairs(spells) do
-				local e = bySpell[spell]
-				local recipe = e.recipe
-				if not recipe.faction or recipe.faction == faction then
-					local status = RecipeStatus(recipe, e.prof, skillsNow, knownRank[e.prof])
-					local show = (opts.all or status ~= "other") and not (opts.hideKnown and status == "known")
-						and (not opts.prof or e.prof == opts.prof)
-						and not recipe.rank   -- a rank (Expert...) is no recipe: RA.NextRank
-					local name = SpellName(spell) or ("#" .. spell)
-					if show and search then
-						show = name:lower():find(search, 1, true) ~= nil
-							or RA.ProfessionName(e.prof):lower():find(search, 1, true) ~= nil
-					end
-					if show then
-						recipes[#recipes + 1] = { spell = spell, recipe = recipe, prof = e.prof, name = name, status = status }
-					end
+				local entry = entries[spell]
+				if entry == nil then
+					entry = ListEntry(spell)
+					entries[spell] = entry
 				end
+				if entry then recipes[#recipes + 1] = entry end
 			end
 			if #recipes > 0 then
 				local name = RA.SourceName(src)
@@ -914,7 +941,7 @@ function RA.TrainerNow(prof)
 	for _, recipe in ipairs((ns.Catalog or {})[prof] or {}) do
 		local trainer = false
 		for _, s in ipairs(recipe.source or {}) do if s == "trainer" then trainer = true end end
-		if trainer and not recipe.rank and (not recipe.faction or recipe.faction == faction)
+		if trainer and not recipe.rank and not OtherSpec(recipe) and (not recipe.faction or recipe.faction == faction)
 			and RecipeStatus(recipe, prof, skillsNow, knownRank[prof]) == "now" then
 			n = n + 1
 		end
@@ -927,7 +954,8 @@ end
 -- 2026-12-21: Powerful Poultice, from "Transmuted Tincture", was nowhere in
 -- the window): { spell, recipe, prof, name, status, quest (its name), level
 -- (the quest's), where (its giver: NearestSource) }, by skill. One that drops
--- too is in the drop list, not here; one with no quest for your side, left out.
+-- too is in the drop list, one a trainer teaches in the recipe list, not
+-- here; one with no quest for your side, left out.
 function RA.QuestRecipes(opts)
 	if not opts.prof then return {} end
 	Index()
@@ -942,7 +970,7 @@ function RA.QuestRecipes(opts)
 		local quests = facts and not facts.vendors and facts.quests
 		local drops = q and recipe.teach and DropMobs(q, recipe.teach)
 		if quests and quests[1] and not recipe.rank and (not recipe.faction or recipe.faction == faction)
-			and not (type(drops) == "table" and #drops > 0) then
+			and not (type(drops) == "table" and #drops > 0) and not NearestSource(facts.trainers) then
 			local quest, where
 			for _, qq in ipairs(quests) do
 				for _, alt in ipairs(qq.alternatives or {}) do
@@ -980,7 +1008,8 @@ end
 -- What a vendor asks for a recipe (user, 2026-12-13: "the cost is missing").
 -- The database has none (its cost is a trainer's fee), so: the price seen at
 -- a vendor's window, kept for all your characters; till then four times what
--- a vendor pays for it (as the old recipes go), marked as a guess.
+-- a vendor pays for it (as the old recipes go), marked as a guess. A recipe
+-- only a trainer has: his fee.
 local asked = {}   -- items whose info the client was asked for
 -- The character level a recipe asks for: to learn it, or to use what it
 -- makes (the made item's "Requires Level"), the higher; nil when none or
@@ -1004,6 +1033,7 @@ end
 
 function RA.Price(recipe)
 	if recipe.merchantFavor then return nil, true, recipe.merchantFavor end
+	if TrainerOnly(recipe) then return recipe.cost, true end
 	local id = recipe.teach
 	if not id then return nil end
 	local seen = type(RecipeAssistantPrices) == "table" and RecipeAssistantPrices[id]

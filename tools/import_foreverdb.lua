@@ -1,10 +1,10 @@
 -- Copies the profession drops of forever-db (the ForeverDB addon, by
 -- Fatedfr; GPL v3, its sources and their licences in
 -- LICENSE-ForeverDB/LICENSE-DATA.txt) into this addon's Data folder as its own
--- file: Recipe Assistant does not need ForeverDB installed. Run it again
+-- file: Professions Assistant does not need ForeverDB installed. Run it again
 -- when forever-db updates.
 --
---   luajit tools/import_foreverdb.lua <ForeverDB folder> <RecipeAssistant folder> [DropTables_Data folder]
+--   luajit tools/import_foreverdb.lua <ForeverDB folder> <ProfessionsAssistant folder> [DropTables_Data folder]
 --
 -- The DropTables_Data folder (optional): the shared counts of Drop Tables
 -- (https://github.com/valcheffnet/DropTables, folder DropTables_Data; data
@@ -24,8 +24,8 @@
 -- zones (uiMap ids) as ns.DropZones: found here from their spawns and the
 -- zone borders, so the game reads them, nothing worked out at login.
 
-local from = assert(arg[1], "usage: luajit import_foreverdb.lua <ForeverDB folder> <RecipeAssistant folder>"):gsub("[/\\]$", "")
-local to = assert(arg[2], "usage: luajit import_foreverdb.lua <ForeverDB folder> <RecipeAssistant folder>"):gsub("[/\\]$", "")
+local from = assert(arg[1], "usage: luajit import_foreverdb.lua <ForeverDB folder> <ProfessionsAssistant folder>"):gsub("[/\\]$", "")
+local to = assert(arg[2], "usage: luajit import_foreverdb.lua <ForeverDB folder> <ProfessionsAssistant folder>"):gsub("[/\\]$", "")
 
 -- Their files run in an empty environment: data only, nothing of the
 -- system reachable from them.

@@ -1,4 +1,4 @@
-# Recipe Assistant: the mobs cloth drops from, by faction (QuestieDB's npc
+# Professions Assistant: the mobs cloth drops from, by faction (QuestieDB's npc
 # data, factions.json made by factions.py) and level. Writes Data/ClothMobs.lua.
 import json, sys, re
 fac = json.load(open(sys.argv[1]))
@@ -11,7 +11,7 @@ TIERS = [  # item, name, lowest max level, highest max level, factions
     (14047, "Runecloth", 48, 63, HUMANOID), (14256, "Felcloth", 45, 63, DEMON),
     (21877, "Netherweave Cloth", 58, 73, HUMANOID)]
 SKIP = re.compile(r"Ward\b|Totem|Captive|Portal|Structure|Spirit|Image of|Trigger|Bunny", re.I)
-lines = ["-- Recipe Assistant: the mobs each cloth drops from (QuestieDB has none for",
+lines = ["-- Professions Assistant: the mobs each cloth drops from (QuestieDB has none for",
          "-- cloth): hostile humanoid and undead camps by faction, demons for Felcloth,",
          "-- in the cloth's levels. Made by tools/gen_cloth_mobs.py from QuestieDB.",
          "local _, ns = ...", "ns.ClothMobs = {"]

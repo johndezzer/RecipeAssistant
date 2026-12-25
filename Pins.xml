@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-	<!-- Recipe Assistant: a vendor's pin on the world map (MapPins.lua). -->
+	<!-- Professions Assistant: a vendor's pin on the world map (MapPins.lua). -->
 	<Frame name="RecipeAssistantPinTemplate" mixin="RecipeAssistantPinMixin" virtual="true" enableMouse="true">
 		<Size x="18" y="18"/>
 		<Layers>

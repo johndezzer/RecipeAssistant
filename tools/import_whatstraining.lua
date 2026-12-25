@@ -1,6 +1,6 @@
 -- Copies the recipe database of What's Training? (by Sveng, MIT licence,
 -- CurseForge project 324944) into this addon's
--- Data folder, as this addon's own files: Recipe Assistant does not need
+-- Data folder, as this addon's own files: Professions Assistant does not need
 -- What's Training? installed. Run it again after What's Training? updates.
 --
 --   luajit tools/import_whatstraining.lua <AddOns folder>
@@ -10,12 +10,12 @@
 --   WhatsTraining/Crafting/RecipeSources/Index.lua        source extras
 --   WhatsTraining_RecipeSources/Camelot/*.lua             NPCs, objects, sources
 --   WhatsTraining_RecipeSources/Names/*.lua               localized names
--- Writes RecipeAssistant/Data/*.lua.
+-- Writes ProfessionsAssistant/Data/*.lua.
 
 local addons = assert(arg[1], "usage: luajit import_whatstraining.lua <AddOns folder>"):gsub("[/\\]$", "")
 local WT = addons .. "/WhatsTraining"
 local RS = addons .. "/WhatsTraining_RecipeSources"
-local OUT = addons .. "/RecipeAssistant/Data"
+local OUT = addons .. "/ProfessionsAssistant/Data"
 
 local function readXmlScripts(path)
 	local f = assert(io.open(path, "rb"))

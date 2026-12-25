@@ -1,4 +1,4 @@
--- Recipe Assistant: the skill each herb and ore needs to be gathered, from
+-- Professions Assistant: the skill each herb and ore needs to be gathered, from
 -- Zone Info: Forever by Vaniron (its NODE_SKILL table, the first value).
 -- Thank you! The gems and stone found in a vein take the vein's level
 -- (Reagents.lua works it out from GatherNodes).
