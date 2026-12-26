@@ -4,7 +4,9 @@
 -- sum. Priced by Auctionator's To Craft rule, whose line it replaces. No price
 -- known (To Craft counts it as nothing): grey dashes. Under the name of what
 -- is made: what a vendor pays for one, and the auction's prices, as the item's
--- tooltip has them.
+-- tooltip has them. In the list of recipes, at the right of each: what one
+-- craft costs, the same sum, the cheapest first (sorted from SkillFilter.lua,
+-- each time the game has built its list).
 local _, ns = ...
 local RA, L = ns.RA, ns.L
 
@@ -32,16 +34,21 @@ local function One(api, item)
 	return vendor or auction
 end
 
--- A slot that takes any of several items: the one put in it, else the cheapest.
-local function SlotPrice(api, slot, schematic)
-	local put = slot.GetReagent and slot:GetReagent()
-	if put and put.itemID then return One(api, put.itemID) end
+-- Of several items that will do, the cheapest one's price; nil: none known.
+local function Cheapest(api, schematic)
 	local best
 	for _, reagent in ipairs(schematic.reagents) do
 		local price = reagent.itemID and One(api, reagent.itemID)
 		if price and price > 0 and (not best or price < best) then best = price end
 	end
 	return best
+end
+
+-- A slot that takes any of several items: the one put in it, else the cheapest.
+local function SlotPrice(api, slot, schematic)
+	local put = slot.GetReagent and slot:GetReagent()
+	if put and put.itemID then return One(api, put.itemID) end
+	return Cheapest(api, schematic)
 end
 
 -- A table of texts, made as they are needed and used again: cell(row, column).
@@ -323,6 +330,122 @@ local function Made(form)
 	end
 end
 
+-- What a recipe not opened takes: its reagents' slots, kept; nil: not known.
+local taken = {}
+local function Takes(recipe)
+	local slots = taken[recipe]
+	if slots then return slots end
+	local ok, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipe, false)
+	if not (ok and type(schematic) == "table") then return end
+	slots = {}
+	for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+		if slot.reagentType == Enum.CraftingReagentType.Basic and (slot.quantityRequired or 0) > 0 then
+			slots[#slots + 1] = slot
+		end
+	end
+	taken[recipe] = slots
+	return slots
+end
+
+-- What one craft of it costs; nil: it takes nothing, or (second value) a
+-- reagent has no price, and the sum would be too low.
+local function CraftCost(api, info)
+	if info.isRecraft then return end
+	local best = Professions.GetHighestLearnedRecipe(info) or info   -- the one the list names
+	local sum
+	for _, slot in ipairs(Takes(best.recipeID) or {}) do
+		local one = Cheapest(api, slot)
+		if not one then return nil, true end
+		sum = (sum or 0) + one * slot.quantityRequired
+	end
+	return sum
+end
+
+-- The list's tree, the cheapest craft first (user, 2026-12-26): the recipes
+-- under a heading, and the headings by the cheapest under each. Unknown costs
+-- last. What the game keeps apart stays apart and in its order: favourites,
+-- spacing rows, the unlearned. Returns whether anything moved.
+local function SortNode(api, node)
+	local children, key, part, moved = node:GetNodes(), {}, 0, false
+	local least, last = math.huge, nil
+	for i, child in ipairs(children) do
+		local data, cost, kind = child:GetData(), nil, i
+		if data.recipeInfo then
+			cost, kind = CraftCost(api, data.recipeInfo), "recipe"
+		elseif data.categoryInfo then
+			local inside
+			cost, inside = SortNode(api, child)
+			moved, kind = moved or inside, "heading" .. tostring(data.group)
+		end
+		if kind ~= last then part, last = part + 1, kind end
+		key[child] = { part, cost or math.huge, i }
+		least = math.min(least, cost or math.huge)
+	end
+	table.sort(children, function(a, b)
+		a, b = key[a], key[b]
+		for n = 1, 3 do
+			if a[n] ~= b[n] then return a[n] < b[n] end
+		end
+		return false
+	end)
+	for i, child in ipairs(children) do
+		if key[child][3] ~= i then moved = true end
+	end
+	return least, moved
+end
+function ns.SortByCost(root)
+	local api = Api()
+	if not (api and Professions and Professions.GetHighestLearnedRecipe) then return false end
+	return (select(2, SortNode(api, root)))
+end
+
+-- The list's rows, used again for other recipes as it scrolls: their price
+-- texts. The name gives way to its price, cut short as the game cuts it.
+local prices = setmetatable({}, { __mode = "k" })
+local LABEL, EDGE = 21, 5   -- the name's left; from the price to the row's right
+local function Fit(row)
+	local price = prices[row]
+	if not (price and price:IsShown()) then return end
+	local lock = row.LockedIcon:IsShown() and row.LockedIcon:GetWidth() or 0
+	local count = row.Count:IsShown() and row.Count:GetStringWidth() or 0
+	price:ClearAllPoints()
+	price:SetPoint("RIGHT", -EDGE - lock, 0)
+	local room = row:GetWidth() - LABEL - count - price:GetStringWidth() - GAP - EDGE - lock
+	row.Label:SetWidth(0)   -- its whole width, to measure
+	row.Label:SetWidth(math.max(1, math.min(room, row.Label:GetStringWidth())))
+end
+local function RowPrice(row, node)
+	local info = node and node.GetData and node:GetData().recipeInfo
+	if not (info and row.Label and row.Count and row.LockedIcon) then return end
+	local price = prices[row]
+	if not price then
+		price = row:CreateFontString(nil, "OVERLAY", SMALL)
+		price:SetDrawLayer("OVERLAY", 7)
+		prices[row] = price
+		if row.SetCraftableCount then hooksecurefunc(row, "SetCraftableCount", Fit) end
+	end
+	local api = Api()
+	local cost, unknown
+	if api then cost, unknown = CraftCost(api, info) end
+	price:SetText(cost and Money(cost) or unknown and DASH or "")
+	price:SetShown(cost ~= nil or unknown == true)
+	Fit(row)
+end
+
+local function AttachList()
+	local box = ProfessionsFrame.CraftingPage.RecipeList and ProfessionsFrame.CraftingPage.RecipeList.ScrollBox
+	if not (box and box.ForEachFrame and ScrollUtil and ScrollUtil.AddInitializedFrameCallback
+		and Professions and Professions.GetHighestLearnedRecipe) then return end
+	local function All()
+		local provider = box:GetDataProvider()
+		if provider and provider.GetRootNode and ns.SortByCost(provider:GetRootNode()) then provider:Invalidate() end
+		box:ForEachFrame(function(row, node) RowPrice(row, node) end)
+	end
+	ScrollUtil.AddInitializedFrameCallback(box, function(_, row, node) RowPrice(row, node) end, prices)
+	if box:GetView() then All() end
+	return box, All
+end
+
 local function Attach()
 	local form = ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.SchematicForm
 	if not (form and form.Init and form.GetSlotsByReagentType and form.RegisterCallback) then return end
@@ -333,8 +456,12 @@ local function Attach()
 	form:RegisterCallback(ProfessionsRecipeSchematicFormMixin.Event.AllocationsModified, function() Costs(form) end, ns)
 	-- a new scan of the auction house, with the window open
 	local api = Api()
+	local list, Rows = AttachList()
 	if api and api.RegisterForDBUpdate then
-		pcall(api.RegisterForDBUpdate, CALLER, function() if form:IsVisible() then Again() end end)
+		pcall(api.RegisterForDBUpdate, CALLER, function()
+			if form:IsVisible() then Again() end
+			if list and list:IsVisible() then Rows() end
+		end)
 	end
 end
 

@@ -1,7 +1,8 @@
 -- Professions Assistant: the profession window's own Filter menu gets the
 -- recipes' colours, by the chance of a skill-up: orange, yellow, green (user,
 -- 2026-12-26). None ticked: the list as the game has it. The game builds its
--- list as always; what is not of a ticked colour is taken out of it after.
+-- list as always; what is not of a ticked colour is taken out of it after, and
+-- what is left sorted by what a craft costs (ReagentCost.lua).
 local _, ns = ...
 local RA, L = ns.RA, ns.L
 
@@ -48,21 +49,24 @@ local function AfterInit(page)
 	local info = page.professionInfo
 	local changed = info and info.professionID ~= lastProfession
 	lastProfession = info and info.professionID
-	if not Any() then return end
 	local list = page.RecipeList
 	local provider = list.ScrollBox:GetDataProvider()
-	if not provider then return end
-	local left = Prune(provider:GetRootNode())
+	if not (provider and provider.GetRootNode) then return end
+	local pruned = Any()
+	local left = pruned and Prune(provider:GetRootNode())
+	local sorted = ns.SortByCost and ns.SortByCost(provider:GetRootNode())
+	if not (pruned or sorted) then return end
 	provider:Invalidate()
-	list.NoResultsText:SetShown(not left)
-	-- A profession just opened shows its first recipe: the first one left.
-	if changed and not info.openRecipeID then
-		for _, node in provider:EnumerateEntireRange() do
-			local recipe = node:GetData().recipeInfo
-			if recipe and not recipe.isRecraft then
-				list:SelectRecipe(recipe)
-				break
-			end
+	if pruned then list.NoResultsText:SetShown(not left) end
+	-- A profession just opened shows its first recipe: the first one now. One
+	-- opened at a recipe: the list goes to where that one is now.
+	local open = info and info.openRecipeID
+	if not (changed or open) then return end
+	for _, node in provider:EnumerateEntireRange() do
+		local recipe = node:GetData().recipeInfo
+		if recipe and not recipe.isRecraft and (not open or recipe.recipeID == open) then
+			list:SelectRecipe(recipe, open ~= nil)
+			break
 		end
 	end
 end
