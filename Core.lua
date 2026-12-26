@@ -490,6 +490,33 @@ function RA.RecipeDetails(spell)
 	return e.recipe, e.prof, (not ok) and id or nil, need
 end
 
+-- What of a profession you don't know yet, the lowest skill first, for the
+-- profession window's list (SkillFilter.lua): { spell, skill, status }. Second
+-- value: the skill you can reach now, with one rank more once it is reached.
+function RA.FutureRecipes(prof)
+	local skillsNow, list = RA.Skills(), {}
+	local skill = skillsNow[prof]
+	if not skill then return list, 0 end
+	local faction = UnitFactionGroup("player")
+	for _, recipe in ipairs((ns.Catalog or {})[prof] or {}) do
+		-- a rank (Expert...) is no recipe; one from nowhere can't be learned
+		if recipe.source and not recipe.rank and not (recipe.faction and recipe.faction ~= faction)
+			and not OtherSpec(recipe) then
+			local status = RecipeStatus(recipe, prof, skillsNow)
+			if status ~= "known" then
+				list[#list + 1] = { spell = recipe.spell, skill = recipe.skill or 0, status = status, item = recipe.creates }
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.skill ~= b.skill then return a.skill < b.skill end
+		return a.spell < b.spell
+	end)
+	local reach = skill.maxRank > 0 and skill.maxRank or math.huge
+	if skill.rank >= reach then reach = reach + 75 end
+	return list, reach
+end
+
 -- ------------------------------------------------------------ the zone list
 -- opts: all (every profession), hideKnown, search (lowercase text), prof
 -- (one profession only).
@@ -844,7 +871,7 @@ local function NearestSource(list)
 	local pInst, pa, pb = RA.PlayerWorld()
 	local best
 	for _, index in ipairs(list) do
-		local src = (ns.Sources or {})[index]
+		local src = (ns.Sources or {})[index] or extraSources[index]
 		if src and (src.side == nil or src.side == faction) then
 			for _, place in ipairs(src.places or {}) do
 				local x, y, yards = NearestPin(place, pInst, pa, pb)
@@ -858,21 +885,23 @@ local function NearestSource(list)
 	return Zoned(best)
 end
 
--- Every one of these sources (your faction's), each at its nearest place: the
--- nearest first, then the ones too far to measure, by continent and zone.
+-- The nearest first, then the ones too far to measure, by continent and zone.
+local function PlaceOrder(a, b)
+	if a.yards ~= b.yards then return a.yards ~= nil and (b.yards == nil or a.yards < b.yards) end
+	for _, key in ipairs({ "continent", "zone", "name" }) do
+		local one, two = a[key] or "", b[key] or ""
+		if one ~= two then return one < two end
+	end
+	return false
+end
+
+-- Every one of these sources (your faction's), each at its nearest place.
 local function AllSources(list)
 	local out = {}
 	for _, index in ipairs(type(list) == "table" and list or {}) do
 		out[#out + 1] = NearestSource({ index })
 	end
-	table.sort(out, function(a, b)
-		if a.yards ~= b.yards then return a.yards ~= nil and (b.yards == nil or a.yards < b.yards) end
-		for _, key in ipairs({ "continent", "zone", "name" }) do
-			local one, two = a[key] or "", b[key] or ""
-			if one ~= two then return one < two end
-		end
-		return false
-	end)
+	table.sort(out, PlaceOrder)
 	return out
 end
 
@@ -984,6 +1013,24 @@ function RA.TrainerNow(prof)
 end
 
 -- ------------------------------------------------------------ quests
+-- Of the quests that give a recipe, your side's nearest, and where it starts.
+local function NearestQuest(quests, faction)
+	local quest, where
+	for _, qq in ipairs(quests) do
+		for _, alt in ipairs(qq.alternatives or {}) do
+			local mine = not alt.sides
+			for _, side in ipairs(alt.sides or {}) do if side == faction then mine = true end end
+			if mine then
+				local w = NearestSource(alt.starts)
+				if not quest or (w and w.yards and not (where and where.yards and where.yards <= w.yards)) then
+					quest, where = qq, w
+				end
+			end
+		end
+	end
+	return quest, where
+end
+
 -- The profession's recipes a quest gives and nothing sells (user,
 -- 2026-12-21: Powerful Poultice, from "Transmuted Tincture", was nowhere in
 -- the window): { spell, recipe, prof, name, status, quest (its name), level
@@ -1005,19 +1052,7 @@ function RA.QuestRecipes(opts)
 		local drops = q and recipe.teach and DropMobs(q, recipe.teach)
 		if quests and quests[1] and not recipe.rank and (not recipe.faction or recipe.faction == faction)
 			and not (type(drops) == "table" and #drops > 0) and not NearestSource(facts.trainers) then
-			local quest, where
-			for _, qq in ipairs(quests) do
-				for _, alt in ipairs(qq.alternatives or {}) do
-					local mine = not alt.sides
-					for _, side in ipairs(alt.sides or {}) do if side == faction then mine = true end end
-					if mine then
-						local w = NearestSource(alt.starts)
-						if not quest or (w and w.yards and not (where and where.yards and where.yards <= w.yards)) then
-							quest, where = qq, w
-						end
-					end
-				end
-			end
+			local quest, where = NearestQuest(quests, faction)
 			if quest then
 				local status = RecipeStatus(recipe, opts.prof, skillsNow, knownRank[opts.prof])
 				local name = SpellName(recipe.spell) or ("#" .. recipe.spell)
@@ -1036,6 +1071,63 @@ function RA.QuestRecipes(opts)
 		return a.name < b.name
 	end)
 	return out
+end
+
+-- ------------------------------------------------------------ one recipe
+-- Where one recipe comes from, for the profession window (ReagentCost.lua):
+-- the nearest who sell or teach it, then a quest, then the zones it drops in,
+-- the nearest mob of each; most in all: { kind (as its source in the
+-- catalog), name, zone, map, x, y, yards, continent, rate (a drop's) }. With
+-- no place known for any, only the kinds, from the catalog; never empty. Kept for a while:
+-- the game draws a recipe again at each thing that enters the bags.
+local KEEP = 20   -- seconds
+local from = {}
+function RA.WhereFrom(spell, most)
+	if from.spell == spell and from.most == most and GetTime() - from.at < KEEP then return from.list end
+	Index()
+	local e = bySpell[spell]
+	if not e then return { { kind = "unknown" } } end
+	local recipe, facts, list = e.recipe, (ns.RecipeSources or {})[spell] or {}, {}
+	local function Add(kind, index)
+		local where = NearestSource({ index })
+		if where then
+			where.kind = kind
+			list[#list + 1] = where
+		end
+	end
+	for _, index in ipairs(facts.vendors or {}) do Add("vendor", index) end
+	for _, index in ipairs(facts.trainers or {}) do Add("trainer", index) end
+	for index in pairs(extraSources) do   -- Questie's vendors
+		for _, sold in ipairs(vendorsOf[index] or {}) do
+			if sold == spell then Add("vendor", index) end
+		end
+	end
+	table.sort(list, PlaceOrder)
+	if #list == 0 and facts.quests then
+		local quest, where = NearestQuest(facts.quests, UnitFactionGroup("player"))
+		if quest then
+			where = where or {}
+			where.kind, where.name = "quest", quest.name or where.name
+			list[1] = where
+		end
+	end
+	if #list < most and recipe.teach and QDB() then
+		for _, zone in ipairs(RA.DropPlaces(recipe.teach)) do
+			local mob = zone.mobs[1]
+			if #list >= most then break end
+			list[#list + 1] = { kind = "drop", name = mob.name, zone = zone.name, map = mob.map, x = mob.x, y = mob.y,
+				yards = mob.yards, continent = zone.continent, rate = mob.rate }
+		end
+	end
+	for i = #list, most + 1, -1 do list[i] = nil end
+	if #list == 0 then
+		for _, kind in ipairs(recipe.source or {}) do
+			if #list < most then list[#list + 1] = { kind = kind } end
+		end
+		if #list == 0 then list[1] = { kind = (recipe.autoLearned or (recipe.skill or 0) <= 1) and "start" or "unknown" } end
+	end
+	from = { spell = spell, most = most, at = GetTime(), list = list }
+	return list
 end
 
 -- ------------------------------------------------------------ prices

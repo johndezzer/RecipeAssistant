@@ -74,8 +74,12 @@ local L = {
 	CCOL_COST = "Make",
 	CCOL_SALE = "Sell",
 	CCOL_PROFIT = "Profit",
-	SCOL_COUNT = "№",
 	SCOL_TOTAL = "Total",
+	-- where a recipe comes from, in the profession window
+	FROM_KINDS = { vendor = "Vendor", trainer = "Trainer", quest = "Quest", drop = "Drop", fishing = "Fishing",
+		container = "Container", world_object = "World object", pickpocket = "Pickpocketing", crafted = "Crafted",
+		start = "Comes with the profession", unknown = "Unknown" },
+	LAST_SCAN = "Last scan",   -- under the name in the profession window
 	SCOL_HAVE = "Have",
 	LOADING = "Loading drops...",
 	EVENT_WINTER_VEIL = "Winter Veil",
@@ -149,6 +153,8 @@ local L = {
 	FILTER_ORANGE = "Orange", -- the profession window's Filter menu
 	FILTER_YELLOW = "Yellow",
 	FILTER_GREEN = "Green",
+	FILTER_RED = "Red",       -- not learned yet
+	LIST_PRICES = { cost = "Craft cost", vendor = "Vendor profit", auction = "Auction profit" },   -- in the same menu
 	SORT_TIP = "Click: sort by this column (again: the other way round).",
 }
 

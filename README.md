@@ -99,24 +99,42 @@ or whether a craft makes gold or loses it.
   them), what it sells for after the auction house's 5% cut, and the
   profit. The best ones first.
 - **In the profession window.** Right of the reagents a table: the price of
-  one, how many the craft takes, and the total, at the vendor's price or the
+  one and the total for all the craft takes, at the vendor's price or the
   auction's. Under it the sum, in place of Auctionator's To Craft line. A
-  dash: no price known, and the sum leaves it out. Recipes with five or more
-  reagents have no room for the table and keep the To Craft line. Under the
-  name of what you make: what a vendor pays for it, and its auction price.
+  dash: no price known, and the sum leaves it out. Five or more
+  reagents stand in one column too, the table beside them. Under the
+  name of what you make: what a vendor pays for it, its auction price, and
+  when Auctionator last scanned the whole auction house.
   In the list on the left, each recipe has the cost of one craft at its
-  right, the same sum, and the cheapest come first: under each heading, and
-  the headings themselves by the cheapest one in each. Unknown costs last.
+  right, the same sum. The Filter menu can show instead what is left when you
+  sell what you made, to a vendor or on the auction house after its 5% cut:
+  green a gain, red a loss. Under each heading they go by the skill they need,
+  the cheapest or most profitable first of the same skill, and the headings by
+  the cheapest recipe in each. Unknown prices last.
 
 ### What still raises your skill
 
 **The problem:** the profession window can show only the recipes that still
 give skill, but not only the ones likely to.
 
-**How it's solved:** the window's own Filter menu gets Orange, Yellow and
-Green, the colours of the skill-up arrows: orange is the best chance, green
-the worst. Tick the ones you want to see; with none ticked, the list is the
-game's own.
+**How it's solved:** before each recipe stand the skill it needs and the
+game's skill-up arrow, all in the colour of its chance of a skill-up: orange is the best, green the worst, grey
+none. The window's own Filter menu gets Orange, Yellow and Green (in place of
+"Has skill up"): tick the ones you want to see. With none ticked, all are
+there.
+
+### What you will learn next
+
+**The problem:** the profession window lists only what you know. What comes
+next, what it takes and where to get it, you look up elsewhere.
+
+**How it's solved:** the recipes you don't know yet are in the same list,
+red, among the others and sorted as they are, up to the skill your rank
+allows; search finds those above it too. Red in the Filter menu shows only
+them. Click one: its reagents and prices as for any other. Under the reagents
+of every recipe, known or not, are the nearest three places to get it: from
+whom, at what price or chance, and how far. A click on a place: a waypoint
+there.
 
 ### Getting there
 
