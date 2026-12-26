@@ -688,6 +688,7 @@ local HEADS = {
 	gather = { { "name", "Node" }, { "zone", "Zone" }, { "dist", "Dist" } },
 	drop = { { "name", "Mob" }, { "levels", "Lvl" }, { "rate", "%" }, { "zone", "Zone" }, { "dist", "Dist" } },
 	fish = { { "name", "Zone" }, { "pools", "Spots" }, { "dist", "Dist" } },
+	craft = { { "name", "" }, { "count", "Qty" }, { "price", "Price" } },   -- the first: "Alchemy 130"
 }
 
 -- how far, or the continent's name when it is another one
@@ -727,6 +728,51 @@ local function Table(s)
 	if s.kind == "drop" and (s.count or 0) > 1 then
 		heads[1] = { "name", HEADS.drop[1][2] .. " (" .. T.KINDS:format(s.count) .. ")" }
 	end
+	return { heads = heads, rows = rows }
+end
+
+-- The recipe that makes a reagent: { prof, skill, spell, creates }; nil: none.
+-- Of several the one of the lowest skill, a transmute only if there is no other.
+local madeBy
+local function MadeBy(item)
+	if not madeBy then
+		madeBy = {}
+		local function Before(a, b)
+			if (a.prof == 171) ~= (b.prof == 171) then return b.prof == 171 end
+			return (a.skill or 0) < (b.skill or 0)
+		end
+		for prof, list in pairs(ns.Catalog or {}) do
+			for _, r in ipairs(list) do
+				if r.creates and r.spell then
+					local e = { prof = prof, skill = r.skill, spell = r.spell, creates = r.creates }
+					local old = madeBy[r.creates]
+					if not old or Before(e, old) then madeBy[r.creates] = e end
+				end
+			end
+		end
+	end
+	local e = madeBy[item]
+	if not e then return nil end
+	-- reagents only, not every potion and boot (what the game calls one too)
+	local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	return (IsReagentClass(item) or info and select(17, info(item))) and e or nil
+end
+
+-- How it is made (user, 2026-12-26: "which profession, what skill, which
+-- reagents, how many of each and their price"): one's price, as the
+-- profession window has it (ReagentCost.lua).
+local function CraftTable(e)
+	local rows, priced = {}, false
+	local parts = R.Parts(e.spell, e.creates)
+	for i, r in ipairs(parts and parts.reagents or {}) do
+		local price = RA.ReagentPrice and RA.ReagentPrice(r[1])
+		priced = priced or price ~= nil
+		rows[i] = { name = R.ItemLabel(r[1]), count = tostring(r[2]), price = price and R.Coins(price) or DIM .. "-|r" }
+	end
+	local name, qty, cost = unpack(HEADS.craft)
+	local heads = { { name[1], RA.ProfessionName(e.prof) .. (e.skill and " " .. e.skill or "") } }
+	if rows[1] then heads[2] = qty end
+	if priced then heads[3] = cost end
 	return { heads = heads, rows = rows }
 end
 
@@ -1081,9 +1127,9 @@ local function MobsOn()
 end
 
 function R.OnTooltipItem(tip, item)
-	if not (item and DB() and Relevant(tip, item)) then return end
-	local sources = Cached(item)
-	if not (sources[1] or sources.limited) then return end
+	if not (item and Relevant(tip, item)) then return end
+	local sources, craft = Cached(item), MadeBy(item)
+	if not (sources[1] or sources.limited or craft) then return end
 	if not tip:GetName() then return end
 	Pool(tip)
 	-- without Alt only how to see them (user, 2026-12-13: "you can't guess
@@ -1097,20 +1143,23 @@ function R.OnTooltipItem(tip, item)
 	-- apart from the game's own lines (user, 2026-12-13)
 	tip:AddLine(" ")
 	local tables, shown = {}, 0
+	local function Add(t)
+		t.first = tip:NumLines() + 1
+		for _ = 0, #t.rows do tip:AddLine(" ") end
+		-- room under it as wide as the tooltip's own bottom edge, a
+		-- thin line, not a whole one (user, 2026-12-13)
+		tip:AddLine(" ")
+		Thin(tip, tip:NumLines())
+		tables[#tables + 1] = t
+	end
+	if craft then Add(CraftTable(craft)) end
 	for _, s in ipairs(sources) do
 		if shown < 2 then
 			shown = shown + 1
 			if s.kind == "quest" then
 				tip:AddLine(GOLD .. T.QUEST .. ":|r " .. (s.name or "?"), 1, 1, 1)
 			elseif HEADS[s.kind] then
-				local t = Table(s)
-				t.first = tip:NumLines() + 1
-				for _ = 0, #t.rows do tip:AddLine(" ") end
-				-- room under it as wide as the tooltip's own bottom edge, a
-				-- thin line, not a whole one (user, 2026-12-13)
-				tip:AddLine(" ")
-				Thin(tip, tip:NumLines())
-				tables[#tables + 1] = t
+				Add(Table(s))
 			end
 		end
 	end

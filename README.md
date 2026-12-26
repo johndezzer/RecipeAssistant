@@ -75,6 +75,8 @@ you gather it, which mobs drop it?
 **How it's solved** (needs Questie): the item's tooltip gets a line or two
 on where it comes from. If it's sold, the nearest vendor who always has it.
 If not, where it's gathered, who drops it, or the quest that gives it.
+If a profession makes it: which one, the skill it needs, and its reagents, how
+many of each and what one costs (the prices need Auctionator).
 Hover a mob and what it drops is at the bottom of its tooltip: the
 profession drops, and under them its other drops.
 Hover a herb or a vein and its tooltip shows what one herb or ore brings at a

@@ -41,6 +41,13 @@ local function One(api, item)
 	return price
 end
 
+-- For a reagent's tooltip (Reagents.lua); nil: no price known, no Auctionator.
+function RA.ReagentPrice(item)
+	local api = Api()
+	local price = api and One(api, item)
+	return price and price > 0 and price or nil
+end
+
 -- Of several items that will do, the cheapest one's price; nil: none known.
 local function Cheapest(api, schematic)
 	local best
