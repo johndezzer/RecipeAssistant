@@ -1,7 +1,7 @@
 -- Professions Assistant: prices in the profession window (user, 2026-12-26).
 -- Right of the reagents a bordered table, what each adds to the cost of a
--- craft: one's price, how many it takes, both together, at the foot the sum,
--- and under it what is left of it sold to a vendor or at auction. Priced by Auctionator's To Craft rule, whose line it replaces. No price
+-- craft: one's price, how many it takes, both together, and at the foot the
+-- sum. Priced by Auctionator's To Craft rule, whose line it replaces. No price
 -- known (To Craft counts it as nothing): grey dashes. Under the name of what
 -- is made: what a vendor pays for one, and the auction's prices, as the item's
 -- tooltip has them.
@@ -64,38 +64,6 @@ local function Cells(form)
 	return Cell, function() for _, cell in pairs(all) do cell:Hide() end end
 end
 
--- What is made: the vendor's price; the auction's lowest, then the median.
--- With Auction House Assistant the two are of your last look in its Sell,
--- each less 1 copper, as in its tooltips; without it, or never looked at
--- there, the lowest of Auctionator's scan.
-local function Prices(api, link)
-	local info = { C_Item.GetItemInfo(link) }
-	if #info == 0 then return end
-	local U = Auctionator.Utilities
-	local vendor = info[11]
-	if not (type(vendor) == "number" and vendor > 0) then vendor = nil end
-	if U and U.IsBound and U.IsBound(info) then return vendor end
-	local ours, ok, median, low = AuctionHouseAssistant_Price ~= nil, nil, nil, nil
-	if ours then ok, median, low = pcall(AuctionHouseAssistant_Price, nil, link) end
-	if not ok then median, low = nil, nil end
-	if not low then
-		local okA, scanned = pcall(api.GetAuctionPriceByItemLink, CALLER, link)
-		if okA and type(scanned) == "number" and scanned > 0 then
-			low = ours and math.max(1, scanned - 1) or scanned
-		end
-	end
-	return vendor, low, median
-end
-
--- What the recipe makes, and how many at least; nil: no item (an enchant).
-local function Output(form)
-	if not (form.transaction and form:GetRecipeInfo()) then return end
-	local made = C_TradeSkillUI.GetRecipeOutputItemData(form.transaction:GetRecipeID(),
-		form.transaction:CreateCraftingReagentInfoTbl(), form.transaction:GetAllocationItemGUID())
-	local least = form.recipeSchematic and form.recipeSchematic.quantityMin or 1
-	return made and made.hyperlink, math.max(1, least)
-end
-
 -- The game puts up to four reagents under each other, more into two columns,
 -- the second where this table goes: none then.
 local ROWS = 4
@@ -107,8 +75,8 @@ local GAP = 8                  -- between the prices under the name
 
 -- Auctionator's To Craft line: gone when the table says the sum, else as
 -- Auctionator wrote it. Its Search button, there with the auction house open,
--- makes room for the table's foot. Its Profit line is out: the table's own
--- two, or the same two under To Craft with no room for the table.
+-- makes room for the table's foot. No profit anywhere here, so its Profit
+-- line is out too (user, 2026-12-26).
 local written        -- its lines, as it wrote them, without Profit
 local function Read(frame)
 	local text, profit = frame.Total:GetText(), AUCTIONATOR_L_PROFIT_COLON
@@ -119,20 +87,18 @@ local function Read(frame)
 	end
 	return table.concat(lines, "\n")
 end
-local feet = 0       -- rows at the table's foot, the sum's among them; 0: no sum
-local under          -- without a table: the profits, as lines
+local summed         -- the table shown has the sum
 local function ToCraft(frame)
 	local words = AUCTIONATOR_L_TO_CRAFT_COLON
 	if type(written) == "string" then
-		local out = feet > 0 and type(words) == "string" and written:sub(1, #words) == words
+		local out = summed and type(words) == "string" and written:sub(1, #words) == words
 		-- what else it says stays where it was, a line lower
 		local rest = written:match("\n.*")
-		local text = out and (rest and " " .. rest or "") or written
-		frame.Total:SetText(under and text ~= "" and text .. under or text)
+		frame.Total:SetText(out and (rest and " " .. rest or "") or written)
 	end
 	if frame.SearchButton then
 		frame.SearchButton:ClearAllPoints()
-		frame.SearchButton:SetPoint("TOPRIGHT", 0, feet > 0 and 3 - feet * FOOT_H or 6)
+		frame.SearchButton:SetPoint("TOPRIGHT", 0, summed and -17 or 6)
 	end
 end
 
@@ -156,23 +122,7 @@ local function Sum(form)
 		local schematic = C_TradeSkillUI.GetRecipeSchematic(form:GetRecipeInfo().recipeID, false, form:GetCurrentRecipeLevel())
 		return Auctionator.CraftingInfo.CalculateCraftCost(schematic, form:GetTransaction())
 	end)
-	return ok and type(cost) == "number" and cost or nil
-end
-
--- What a craft leaves when all it makes is sold: to a vendor, and at the
--- auction's lowest price less the house's cut. A dash: a price is missing,
--- the item's or a reagent's (whole: none is), so any number would be wrong.
-local AH_CUT = 0.95
-local function Profits(api, form, sum, whole)
-	local link, count = Output(form)
-	if not link then return end   -- nothing to sell
-	local vendor, low, median = Prices(api, link)
-	local function Left(price, share)
-		if not (price and sum and whole) then return DASH end
-		local left = math.floor(price * count * share - sum + 0.5)
-		return left < 0 and "|cffff2020-" .. Money(-left) .. "|r" or Money(left)
-	end
-	return Left(vendor, 1), Left(low or median, AH_CUT)
+	return ok and type(cost) == "number" and Money(cost) or nil
 end
 
 -- The table's frame, its lines (made as needed, used again) and its texts.
@@ -206,19 +156,23 @@ local function Box(form)
 	box = CreateFrame("Frame", nil, form)
 	box:Hide()
 	costCell, hideCosts = Cells(box)
+	-- the game's own font has no №, its Russian one, in every client, does
+	local count = costCell(0, 2, HEAD, "")
+	local _, size, flags = count:GetFont()
+	if count:SetFont("Fonts\\FRIZQT___CYR.TTF", size, flags) == false then L.SCOL_COUNT = "#" end
 	local function Shade(alpha)
 		local shade = box:CreateTexture(nil, "BACKGROUND")
 		shade:SetColorTexture(0, 0, 0, alpha)
 		return shade
 	end
 	Shade(0.3):SetAllPoints()
-	local head = Shade(0.35)
-	box.foot = Shade(0.35)
+	local head, foot = Shade(0.35), Shade(0.35)
 	head:SetPoint("TOPLEFT")
 	head:SetPoint("TOPRIGHT")
 	head:SetHeight(HEAD_H)
-	box.foot:SetPoint("BOTTOMLEFT")
-	box.foot:SetPoint("BOTTOMRIGHT")
+	foot:SetPoint("BOTTOMLEFT")
+	foot:SetPoint("BOTTOMRIGHT")
+	foot:SetHeight(FOOT_H)
 end
 
 local function Table(form)
@@ -227,20 +181,7 @@ local function Table(form)
 	local api = Api()
 	if not (api and form.reagentSlots and form:GetRecipeInfo()) then return end
 	local slots = form:GetSlotsByReagentType(Enum.CraftingReagentType.Basic)
-	if not slots or #slots == 0 then return end
-	if #slots > ROWS then
-		local whole = true
-		for _, slot in ipairs(slots) do
-			local schematic = slot:GetReagentSlotSchematic()
-			whole = whole and schematic and SlotPrice(api, slot, schematic) ~= nil
-		end
-		local vendor, auction = Profits(api, form, Sum(form), whole)
-		if vendor then
-			local line = "\n%s: " .. HIGHLIGHT_FONT_COLOR_CODE .. "%s|r"
-			under = line:format(L.PROFIT_VENDOR, vendor) .. line:format(L.PROFIT_AUCTION, auction)
-		end
-		return
-	end
+	if not slots or #slots == 0 or #slots > ROWS then return end
 
 	hideCosts()
 	for i = 1, used do lines[i]:Hide() end
@@ -248,13 +189,13 @@ local function Table(form)
 	local first, last = slots[1], slots[#slots]
 	local rows = { { costCell(0, 1, HEAD, L.FCOL_PRICE), costCell(0, 2, HEAD, L.SCOL_COUNT), costCell(0, 3, HEAD, L.SCOL_TOTAL),
 		to = first, point = "TOPLEFT", y = HEAD_H / 2 - OVER, head = true } }
-	local known, whole = false, true
+	local known
 	for i, slot in ipairs(slots) do
 		local schematic = slot:GetReagentSlotSchematic()
 		local need = schematic and schematic.quantityRequired or 0
 		if need > 0 then
 			local one = SlotPrice(api, slot, schematic)
-			known, whole = known or one ~= nil, whole and one ~= nil
+			known = known or one
 			rows[#rows + 1] = {
 				costCell(i, 1, SMALL, one and Money(one) or DASH),
 				costCell(i, 2, SMALL, need),
@@ -265,29 +206,16 @@ local function Table(form)
 	end
 	if #rows == 1 then return end
 	local sum = Sum(form)
-	local foot = 0
-	local function Foot(word, text)
-		rows[#rows + 1] = { costCell(ROWS + 1 + foot, 1, HEAD, word), nil, costCell(ROWS + 1 + foot, 3, SMALL, text),
-			to = last, point = "BOTTOMLEFT", y = OVER - FOOT_H * (foot + 0.5), foot = true }
-		foot = foot + 1
-	end
-	Foot(L.SCOL_TOTAL, known and sum and Money(sum) or DASH)
-	local vendor, auction = Profits(api, form, sum, whole)
-	if vendor then
-		Foot(L.PROFIT_VENDOR, vendor)
-		Foot(L.PROFIT_AUCTION, auction)
-	end
+	rows[#rows + 1] = { costCell(9, 1, HEAD, L.SCOL_TOTAL), nil, costCell(9, 3, SMALL, known and sum or DASH),
+		to = last, point = "BOTTOMLEFT", y = OVER - FOOT_H / 2, foot = true }
 
 	-- as wide as their texts, what is left of the table shared out
-	local wide, words = { 0, 0, 0 }, 0
+	local wide = { 0, 0, 0 }
 	for _, row in ipairs(rows) do
 		for c = 1, 3 do
-			local width = row[c] and row[c]:GetStringWidth() or 0
-			if row.foot and c == 1 then words = math.max(words, width) else wide[c] = math.max(wide[c], width) end
+			if row[c] then wide[c] = math.max(wide[c], row[c]:GetStringWidth()) end
 		end
 	end
-	-- the foot's words have the first two columns together
-	wide[1] = math.max(wide[1], words - wide[2])
 	local room = RIGHT - LEFT - 6 * PAD
 	local all = wide[1] + wide[2] + wide[3]
 	local scale = math.min(1, room / all)
@@ -314,24 +242,47 @@ local function Table(form)
 
 	box:ClearAllPoints()
 	box:SetPoint("TOPLEFT", first, "TOPLEFT", LEFT, HEAD_H - OVER)
-	box:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", RIGHT, OVER - FOOT_H * foot)
-	box.foot:SetHeight(FOOT_H * foot)
+	box:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", RIGHT, OVER - FOOT_H)
 	Across(first, "TOPLEFT", HEAD_H - OVER)
 	for _, slot in ipairs(slots) do Across(slot, "TOPLEFT", -OVER) end
-	for i = 0, foot do Across(last, "BOTTOMLEFT", OVER - FOOT_H * i) end
+	Across(last, "BOTTOMLEFT", OVER)
+	Across(last, "BOTTOMLEFT", OVER - FOOT_H)
 	Down(LEFT, 0)
-	Down(one, FOOT_H * foot)   -- not through the foot: its words need the room
+	Down(one, FOOT_H)   -- not through the foot: its word needs the room
 	Down(two, 0)
 	Down(RIGHT, 0)
 	box:Show()
-	feet = sum and foot or 0
+	summed = sum ~= nil
 end
 
 local function Costs(form)
-	feet, under = 0, nil
+	summed = false
 	Table(form)
 	local frame = CraftFrame()
 	if frame then ToCraft(frame) end
+end
+
+-- What is made: the vendor's price; the auction's lowest, then the median.
+-- With Auction House Assistant the two are of your last look in its Sell,
+-- each less 1 copper, as in its tooltips; without it, or never looked at
+-- there, the lowest of Auctionator's scan.
+local function Prices(api, link)
+	local info = { C_Item.GetItemInfo(link) }
+	if #info == 0 then return end
+	local U = Auctionator.Utilities
+	local vendor = info[11]
+	if not (type(vendor) == "number" and vendor > 0) then vendor = nil end
+	if U and U.IsBound and U.IsBound(info) then return vendor end
+	local ours, ok, median, low = AuctionHouseAssistant_Price ~= nil, nil, nil, nil
+	if ours then ok, median, low = pcall(AuctionHouseAssistant_Price, nil, link) end
+	if not ok then median, low = nil, nil end
+	if not low then
+		local okA, scanned = pcall(api.GetAuctionPriceByItemLink, CALLER, link)
+		if okA and type(scanned) == "number" and scanned > 0 then
+			low = ours and math.max(1, scanned - 1) or scanned
+		end
+	end
+	return vendor, low, median
 end
 
 local function Word(key, english)
@@ -344,9 +295,11 @@ local function Made(form)
 	if not madeCell then madeCell, hideMade = Cells(form) end
 	hideMade()
 	local api = Api()
-	local link = api and form.OutputText:IsShown() and Output(form)
-	if not link then return end
-	local vendor, low, median = Prices(api, link)
+	if not (api and form.transaction and form:GetRecipeInfo() and form.OutputText:IsShown()) then return end
+	local made = C_TradeSkillUI.GetRecipeOutputItemData(form.transaction:GetRecipeID(),
+		form.transaction:CreateCraftingReagentInfoTbl(), form.transaction:GetAllocationItemGUID())
+	if not (made and made.hyperlink) then return end
+	local vendor, low, median = Prices(api, made.hyperlink)
 
 	local rows = {}
 	if vendor then
@@ -376,7 +329,7 @@ local function Attach()
 	local function Again() Costs(form) Made(form) end
 	hooksecurefunc(form, "Init", Again)
 	-- the made item's name and data came later than the recipe
-	if form.UpdateOutputItem then hooksecurefunc(form, "UpdateOutputItem", Again) end
+	if form.UpdateOutputItem then hooksecurefunc(form, "UpdateOutputItem", function() Made(form) end) end
 	form:RegisterCallback(ProfessionsRecipeSchematicFormMixin.Event.AllocationsModified, function() Costs(form) end, ns)
 	-- a new scan of the auction house, with the window open
 	local api = Api()
