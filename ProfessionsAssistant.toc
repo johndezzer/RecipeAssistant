@@ -39,5 +39,6 @@ ReagentPins.xml
 UI.lua
 MapPins.lua
 Pins.xml
+SkillFilter.lua
 Minimap.lua
 Options.lua

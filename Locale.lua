@@ -146,6 +146,9 @@ local L = {
 	OPT_KEY_CLEAR = "Clear",
 	OPT_KEY_COMBAT = "Not in combat.",
 	BINDING_TOGGLE = "Open / close the window",
+	FILTER_ORANGE = "Orange", -- the profession window's Filter menu
+	FILTER_YELLOW = "Yellow",
+	FILTER_GREEN = "Green",
 	SORT_TIP = "Click: sort by this column (again: the other way round).",
 }
 

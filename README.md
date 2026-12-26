@@ -98,6 +98,16 @@ or whether a craft makes gold or loses it.
   them), what it sells for after the auction house's 5% cut, and the
   profit. The best ones first.
 
+### What still raises your skill
+
+**The problem:** the profession window can show only the recipes that still
+give skill, but not only the ones likely to.
+
+**How it's solved:** the window's own Filter menu gets Orange, Yellow and
+Green, the colours of the skill-up arrows: orange is the best chance, green
+the worst. Tick the ones you want to see; with none ticked, the list is the
+game's own.
+
 ### Getting there
 
 Click a vendor, a zone or a mob anywhere in the window or on the map: the
