@@ -455,15 +455,15 @@ end
 -- not always as much narrower: measured at its scale (user, 2026-12-26: "Comes
 -- with the professi..."). plain: how wide each is at 1.
 local function Widths(cells, scale, plain)
-	local wide, all = { 0, 0, 0, 0, 0 }, 0
+	local wide, all = {}, 0
 	for r, row in ipairs(cells) do
 		for c, cell in ipairs(row) do
 			cell:SetTextScale(scale)
 			local w = plain and plain[r][c] * scale * 1.05 or cell:GetStringWidth()
-			wide[c] = math.max(wide[c], math.ceil(w) + 2)
+			wide[c] = math.max(wide[c] or 0, math.ceil(w) + 2)
 		end
 	end
-	for c = 1, 5 do all = all + wide[c] end
+	for _, w in ipairs(wide) do all = all + w end
 	return wide, all
 end
 
@@ -507,10 +507,25 @@ local function Where(form)
 		cell:SetWidth(RIGHT)
 		cell:SetPoint("LEFT", where, "TOPLEFT", 0, -UNDER - PLACE_H / 2)
 	end
+	-- a column with nothing in it is left out (user, 2026-12-26); the names stay
+	local cols, zone = {}, nil
+	for c = 1, 5 do
+		local filled = c == 1
+		for r = 2, #texts do filled = filled or texts[r][c] ~= DASH end
+		if filled then
+			cols[#cols + 1] = c
+			if c == 3 then zone = #cols end
+		end
+	end
+	for r, row in ipairs(texts) do
+		local kept = {}
+		for i, c in ipairs(cols) do kept[i] = row[c] end
+		texts[r] = kept
+	end
 	local cells, plain = {}, {}
 	for r, row in ipairs(texts) do
 		cells[r], plain[r] = {}, {}
-		for c = 1, 5 do
+		for c = 1, #cols do
 			local cell = whereCell(r, c, r == 1 and HEAD or SMALL, row[c])
 			cell:SetWidth(0)
 			cell:SetJustifyH("LEFT")
@@ -523,18 +538,20 @@ local function Where(form)
 		first:SetTextScale(0.5)
 		if first:GetStringWidth() < plain[1][1] * 0.8 then plain = nil end
 	end
-	local room, scale = RIGHT - 10 * PAD, 1
+	local room, scale = RIGHT - 2 * #cols * PAD, 1
 	local wide, all = Widths(cells, scale, plain)
 	while all > room and scale > SMALLEST do
 		scale = math.max(SMALLEST, scale - 0.02)
 		wide, all = Widths(cells, scale, plain)
 	end
 	-- too wide even so: names and zones give way, each by its part of the two
-	local over, names = math.max(0, all - room), wide[1] + wide[3]
+	local over = math.max(0, all - room)
 	if over > 0 then
-		wide[1], wide[3] = wide[1] - over * wide[1] / names, wide[3] - over * wide[3] / names
+		local names = wide[1] + (zone and wide[zone] or 0)
+		wide[1] = wide[1] - over * wide[1] / names
+		if zone then wide[zone] = wide[zone] - over * wide[zone] / names end
 	end
-	local more = math.max(0, room - all) / 5
+	local more = math.max(0, room - all) / #cols
 
 	-- under the first column's last reagent, the price table's foot, or what
 	-- the game has under them, and under Auctionator's button or line where one
@@ -557,7 +574,7 @@ local function Where(form)
 	where:Show()
 	if not placed then return end
 	local x = 0
-	for c = 1, 5 do
+	for c = 1, #cols do
 		for r = 1, #texts do
 			local cell = cells[r][c]
 			cell:SetWidth(wide[c] + more)
