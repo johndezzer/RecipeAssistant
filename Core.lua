@@ -828,6 +828,14 @@ end
 -- (user, 2026-12-13: "a skill, not a recipe; useful, show it apart").
 local CAP = { Journeyman = 150, Expert = 225, Artisan = 300 }
 
+local function Zoned(where)
+	if where then
+		where.zone = ZoneName(ZoneOf(where.map))
+		where.continent = ContinentName(where.map)
+	end
+	return where
+end
+
 -- The nearest place of any of these sources (your faction's):
 -- { name, area, zone, map, x, y, yards, continent }, or nil.
 local function NearestSource(list)
@@ -847,11 +855,25 @@ local function NearestSource(list)
 			end
 		end
 	end
-	if best then
-		best.zone = ZoneName(ZoneOf(best.map))
-		best.continent = ContinentName(best.map)
+	return Zoned(best)
+end
+
+-- Every one of these sources (your faction's), each at its nearest place: the
+-- nearest first, then the ones too far to measure, by continent and zone.
+local function AllSources(list)
+	local out = {}
+	for _, index in ipairs(type(list) == "table" and list or {}) do
+		out[#out + 1] = NearestSource({ index })
 	end
-	return best
+	table.sort(out, function(a, b)
+		if a.yards ~= b.yards then return a.yards ~= nil and (b.yards == nil or a.yards < b.yards) end
+		for _, key in ipairs({ "continent", "zone", "name" }) do
+			local one, two = a[key] or "", b[key] or ""
+			if one ~= two then return one < two end
+		end
+		return false
+	end)
+	return out
 end
 
 -- How far each trainer of a profession goes: { [source index] = the highest
@@ -874,13 +896,16 @@ local function TrainerTops(prof)
 	return tops
 end
 
--- The nearest trainer for a rank: one whose top it is, else any.
+-- The nearest trainer for a rank, one whose top it is, else any; and the list
+-- that one is from.
 local function RankTrainer(prof, cap, list)
 	local tops, own = TrainerTops(prof), {}
 	for _, index in ipairs(list) do
 		if tops[index] == cap then own[#own + 1] = index end
 	end
-	return NearestSource(own) or NearestSource(list)
+	local where = NearestSource(own)
+	if where then return where, own end
+	return NearestSource(list), list
 end
 
 -- The next rank of one of your professions: { recipe, name, cap, capped (your
@@ -889,6 +914,7 @@ end
 -- Every rank still ahead (user, 2026-12-13: "all of them, to the last"),
 -- from the next one up: { recipe, cap, name, capped, ready, kind, quest, where }.
 -- capped and ready belong to the next one; the later ones are never ready.
+-- list: who gives it, for RA.RankSources (not a quest's).
 function RA.Ranks(prof)
 	local skill = RA.Skills()[prof]
 	if not skill then return {} end
@@ -910,9 +936,10 @@ function RA.Ranks(prof)
 		best.ready = i == 1 and skill.rank >= (recipe.skill or 0) and (UnitLevel("player") or 0) >= (recipe.level or 0)
 		local facts = (ns.RecipeSources or {})[recipe.spell] or {}
 		if facts.vendors then
-			best.kind, best.where = "vendor", NearestSource(facts.vendors)
+			best.kind, best.where, best.list = "vendor", NearestSource(facts.vendors), facts.vendors
 		elseif facts.trainers then
-			best.kind, best.where = "trainer", RankTrainer(prof, best.cap, facts.trainers)
+			best.kind = "trainer"
+			best.where, best.list = RankTrainer(prof, best.cap, facts.trainers)
 		elseif facts.quests and facts.quests[1] then
 			local q = facts.quests[1]
 			best.kind, best.quest = "quest", q.name
@@ -927,6 +954,13 @@ function RA.Ranks(prof)
 end
 
 function RA.NextRank(prof) return RA.Ranks(prof)[1] end
+
+-- Everyone who gives a rank of RA.Ranks, the nearest first (user, 2026-12-26:
+-- "show them all, not the nearest only").
+function RA.RankSources(rank)
+	if rank.list then return AllSources(rank.list) end
+	return { rank.where }
+end
 
 -- How many of the profession's recipes a trainer teaches you now: not known,
 -- skill, level and reputation enough (user, 2026-12-21: in the Trainer head).

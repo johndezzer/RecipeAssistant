@@ -43,8 +43,9 @@ recipes you can learn now and later. Below, two ways to look:
   first. The cost is the trainer's fee, or the price you saw at a vendor
   (remembered for all your characters), an estimate until you've seen it.
 - **Ranks ahead.** On top of the Recipes tab: Journeyman, Expert, Artisan,
-  the skill each needs, the trainer, where and how far. No more hitting the
-  skill cap and wondering where the next trainer is.
+  the skill each needs, and every trainer who gives it: where and how far,
+  the nearest first, the other continent's too. No more hitting the skill cap
+  and wondering where the next trainer is.
 - **Zones tab.** The zones with the most recipes to learn now, first: their
   levels, vendors and trainers, and recipes now / later. Click a zone to see
   who is there and what each has for you. Handy when you're heading to a town
@@ -103,6 +104,9 @@ or whether a craft makes gold or loses it.
   dash: no price known, and the sum leaves it out. Recipes with five or more
   reagents have no room for the table and keep the To Craft line. Under the
   name of what you make: what a vendor pays for it, and its auction price.
+  In the list on the left, each recipe has the cost of one craft at its
+  right, the same sum, and the cheapest come first: under each heading, and
+  the headings themselves by the cheapest one in each. Unknown costs last.
 
 ### What still raises your skill
 

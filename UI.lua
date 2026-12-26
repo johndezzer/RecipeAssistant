@@ -982,12 +982,79 @@ local function Unchoose()
 	for _, row in ipairs(main and main.rows or {}) do if row.sel then row.sel:Hide() end end
 end
 
--- The profession's ranks still ahead: a head, then a row each with who
--- gives it, its zone, where there and how far (user, 2026-12-13). make(i, y,
--- h, stripe, band) gives a row; in both views.
+-- ------------------------------------------------------------ parts that scroll
+-- The Recipes tab's parts (Trainer, Recipe, Quest, Drop) show PART_ROWS rows at
+-- most; the wheel over one moves its rows, at its end the window (user,
+-- 2026-12-21). The ranks over the zones table: BOX_ROWS.
+local PART_ROWS, PART_STEP, BOX_ROWS = 10, 3, 5
+local partOff, partsByKey, lastFill = {}, {}, nil
+local PartWheel -- below FillRecipes
+
+-- A part of count rows from y = top, most of them shown at once.
+local function NewPart(key, count, top, most)
+	local over = math.max(0, count - most)
+	local off = math.min(math.max(partOff[key] or 0, 0), over)
+	partOff[key] = off
+	local pt = { key = key, count = count, off = off, over = over, top = top, most = most }
+	partsByKey[key] = pt
+	return pt
+end
+local function Shown(pt, k) return k > pt.off and k <= pt.off + pt.most end
+local function RowY(pt, k) return pt.top + (Shown(pt, k) and (k - pt.off - 1) or 0) * ROW_H end
+local function Wheel(pt, row)
+	if pt.over == 0 then return end
+	row:EnableMouseWheel(true)
+	row:SetScript("OnMouseWheel", function(_, delta) PartWheel(pt.key, delta) end)
+end
+local function AddRow(pt, row, k)
+	row.out = not Shown(pt, k)
+	Wheel(pt, row)
+end
+local function Bottom(pt) return pt.top + math.min(pt.count, pt.most) * ROW_H end
+
+-- A thin bar at a part's right edge: where its rows shown stand among all.
+-- owner: whose content the rows are on (the window, the zones view's box).
+local function PartBars(parts, owner)
+	owner.partBars = owner.partBars or {}
+	local used = 0
+	for _, pt in ipairs(parts) do
+		if pt.over > 0 then
+			used = used + 1
+			local bar = owner.partBars[used]
+			if not bar then
+				bar = CreateFrame("Frame", nil, owner.content)
+				bar:SetWidth(4)
+				bar.track = bar:CreateTexture(nil, "OVERLAY")
+				bar.track:SetAllPoints()
+				bar.track:SetColorTexture(0, 0, 0, 0.45)
+				bar.thumb = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+				bar.thumb:SetColorTexture(1, 0.82, 0, 0.7)
+				owner.partBars[used] = bar
+			end
+			bar:SetFrameLevel(owner.content:GetFrameLevel() + 20) -- over the rows
+			local h = pt.most * ROW_H
+			bar:ClearAllPoints()
+			bar:SetPoint("TOPRIGHT", owner.content, "TOPRIGHT", -1, -pt.top)
+			bar:SetHeight(h)
+			local th = math.max(10, math.floor(h * pt.most / pt.count))
+			local ty = math.floor((h - th) * pt.off / pt.over)
+			bar.thumb:ClearAllPoints()
+			bar.thumb:SetPoint("TOPLEFT", 0, -ty)
+			bar.thumb:SetPoint("TOPRIGHT", 0, -ty)
+			bar.thumb:SetHeight(th)
+			bar:Show()
+		end
+	end
+	for i = used + 1, #owner.partBars do owner.partBars[i]:Hide() end
+end
+
+-- The profession's ranks still ahead: a head, then a row for each one who
+-- gives it, the nearest first: the zone, where there and how far (user,
+-- 2026-12-13). make(i, y, h, stripe, band) gives a row; in both views.
 -- fold: the Recipes tab's part, its head folds it on a click (user,
 -- 2026-12-21: every part there), with how many recipes the trainer
 -- teaches you now: "- Trainer (5 now)"; shown for those alone too.
+-- Returns the last row's number, the y under it, the rows, the ranks, the part.
 local function RankRows(make, prof, n, y, fold)
 	local rows = {}
 	local ranks = prof and RA.Ranks(prof) or {}
@@ -1013,9 +1080,19 @@ local function RankRows(make, prof, n, y, fold)
 	end
 	rows[#rows + 1] = head
 	y = y + ROW_H + 2
-	for k, rank in ipairs(shut and {} or ranks) do
+	local lines = {}
+	for _, rank in ipairs(shut and {} or ranks) do
+		local sources = RA.RankSources(rank)
+		for i = 1, math.max(1, #sources) do   -- nobody known: the rank alone
+			lines[#lines + 1] = setmetatable({ where = sources[i] }, { __index = rank })
+		end
+	end
+	local pt = NewPart((fold and "ranks:" or "box:") .. tostring(prof), #lines, y, fold and PART_ROWS or BOX_ROWS)
+	Wheel(pt, head)
+	for k, rank in ipairs(lines) do
 		n = n + 1
-		local row = make(n, y, ROW_H, k % 2 == 0)
+		local row = make(n, RowY(pt, k), ROW_H, k % 2 == 0)
+		AddRow(pt, row, k)
 		local col = rank.capped and ORANGE or { 1, 1, 1 }
 		Put(row, "name", rank.name, nil, col[1], col[2], col[3])
 		Put(row, "up", rank.cap)
@@ -1037,15 +1114,16 @@ local function RankRows(make, prof, n, y, fold)
 		row:SetScript("OnLeave", GameTooltip_Hide)
 		row:SetScript("OnClick", function() RankWaypoint(rank) end)
 		rows[#rows + 1] = row
-		y = y + ROW_H
 	end
-	return n, y, rows, ranks
+	return n, Bottom(pt), rows, ranks, pt
 end
 
 -- The zones view: the ranks over the zones table, in a box of their own
 -- (the table's heads stay fixed under it). Returns the box's height.
-local function FillRankBox(prof)
+local FillRankBox
+function FillRankBox(prof)
 	local box = main.rankBox
+	for _, bar in ipairs(box.partBars or {}) do bar:Hide() end
 	local function make(i, y, h, stripe, band)
 		local row = Row(box, i)
 		row:ClearAllPoints()
@@ -1053,7 +1131,9 @@ local function FillRankBox(prof)
 		row:SetPoint("RIGHT", box, "RIGHT")
 		row:SetHeight(h)
 		row.sel:Hide()
-		row.zone, row.rec, row.recipe, row.isDrop = nil, nil, nil, nil
+		row.zone, row.rec, row.recipe, row.isDrop, row.out = nil, nil, nil, nil, nil
+		row:EnableMouseWheel(false)
+		row:SetScript("OnMouseWheel", nil)
 		row:SetScript("OnEnter", nil)
 		row:SetScript("OnLeave", nil)
 		row:SetScript("OnClick", nil)
@@ -1062,56 +1142,19 @@ local function FillRankBox(prof)
 		row:Show()
 		return row
 	end
-	local n, y, rows = RankRows(make, prof, 0, 0)
+	local n, y, rows, _, pt = RankRows(make, prof, 0, 0)
 	HideRowsFrom(box, n + 1)
 	if #rows == 0 then box:Hide() return 0 end
 	Need((Fit(rows, RANK_KEYS)))
 	Fit(rows, RANK_KEYS, innerW)
+	for _, row in ipairs(rows) do
+		if row.out then row:Hide() end
+	end
+	pt.again = function() FillRankBox(prof) end
+	PartBars({ pt }, box)
 	box:SetHeight(y)
 	box:Show()
 	return y + 8
-end
-
--- ------------------------------------------------------------ parts that scroll
--- The Recipes tab's parts (Recipe, Quest, Drop) show PART_ROWS rows at most;
--- the wheel over one moves its rows, at its end the window (user, 2026-12-21).
-local PART_ROWS, PART_STEP = 10, 3
-local partOff, partsByKey, lastFill = {}, {}, nil
-local PartWheel -- below FillRecipes
-
--- A thin bar at a part's right edge: where its rows shown stand among all.
-local function PartBars(parts)
-	main.partBars = main.partBars or {}
-	local used = 0
-	for _, pt in ipairs(parts) do
-		if pt.over > 0 then
-			used = used + 1
-			local bar = main.partBars[used]
-			if not bar then
-				bar = CreateFrame("Frame", nil, main.content)
-				bar:SetWidth(4)
-				bar.track = bar:CreateTexture(nil, "OVERLAY")
-				bar.track:SetAllPoints()
-				bar.track:SetColorTexture(0, 0, 0, 0.45)
-				bar.thumb = bar:CreateTexture(nil, "OVERLAY", nil, 1)
-				bar.thumb:SetColorTexture(1, 0.82, 0, 0.7)
-				main.partBars[used] = bar
-			end
-			bar:SetFrameLevel(main.content:GetFrameLevel() + 20) -- over the rows
-			local h = PART_ROWS * ROW_H
-			bar:ClearAllPoints()
-			bar:SetPoint("TOPRIGHT", main.content, "TOPRIGHT", -1, -pt.top)
-			bar:SetHeight(h)
-			local th = math.max(10, math.floor(h * PART_ROWS / pt.count))
-			local ty = math.floor((h - th) * pt.off / pt.over)
-			bar.thumb:ClearAllPoints()
-			bar.thumb:SetPoint("TOPLEFT", 0, -ty)
-			bar.thumb:SetPoint("TOPRIGHT", 0, -ty)
-			bar.thumb:SetHeight(th)
-			bar:Show()
-		end
-	end
-	for i = used + 1, #main.partBars do main.partBars[i]:Hide() end
 end
 
 local function FillRecipes(prof, drops, quests)
@@ -1119,34 +1162,17 @@ local function FillRecipes(prof, drops, quests)
 	lastFill = { prof, drops, quests }
 	local n, y = 0, 0
 	local rankRows, recipeRows, dropRows, questRows = {}, {}, {}, {}
-	-- Recipe, Quest, Drop: at most PART_ROWS rows each, the rest scrolled
-	-- to inside the part (user, 2026-12-21); the column widths go by all.
+	-- Trainer, Recipe, Quest, Drop: at most PART_ROWS rows each, the rest
+	-- scrolled to inside the part (user, 2026-12-21); the column widths go by all.
 	local parts = {}
 	local function Part(name, count, top)
-		local key = tostring(prof) .. ":" .. name
-		local over = math.max(0, count - PART_ROWS)
-		local off = math.min(math.max(partOff[key] or 0, 0), over)
-		partOff[key] = off
-		local pt = { key = key, count = count, off = off, over = over, top = top }
+		local pt = NewPart(tostring(prof) .. ":" .. name, count, top, PART_ROWS)
 		parts[#parts + 1] = pt
-		partsByKey[key] = pt
 		return pt
 	end
-	local function Shown(pt, k) return k > pt.off and k <= pt.off + PART_ROWS end
-	local function RowY(pt, k) return pt.top + (Shown(pt, k) and (k - pt.off - 1) or 0) * ROW_H end
-	local function Wheel(pt, row)
-		if pt.over == 0 then return end
-		row:EnableMouseWheel(true)
-		row:SetScript("OnMouseWheel", function(_, delta) PartWheel(pt.key, delta) end)
-	end
-	local function Add(pt, row, k)
-		row.out = not Shown(pt, k)
-		Wheel(pt, row)
-	end
-	local function Bottom(pt) return pt.top + math.min(pt.count, PART_ROWS) * ROW_H end
 	partsByKey = {}
 	local ranks
-	n, y, rankRows, ranks = RankRows(MainRow, prof, n, y, true)
+	n, y, rankRows, ranks, parts[1] = RankRows(MainRow, prof, n, y, true)
 	if #rankRows > 0 then y = y + 8 end
 	local recipeShut = RA.db.recipeShut
 	if #recipes > 0 then
@@ -1166,7 +1192,7 @@ local function FillRecipes(prof, drops, quests)
 	for k, rec in ipairs(recipeShut and {} or recipes) do
 		n = n + 1
 		local row = MainRow(n, RowY(rp, k), ROW_H, k % 2 == 0)
-		Add(rp, row, k)
+		AddRow(rp, row, k)
 		Icon(row, RA.RecipeIcon(rec), 4, 14)
 		local col = RA.STATUS_COLOR[rec.status]
 		Put(row, "name", rec.name, nil, col[1], col[2], col[3])
@@ -1221,7 +1247,7 @@ local function FillRecipes(prof, drops, quests)
 		for k, rec in ipairs(shut and {} or quests) do
 			n = n + 1
 			local row = MainRow(n, RowY(qp, k), ROW_H, k % 2 == 0)
-			Add(qp, row, k)
+			AddRow(qp, row, k)
 			Icon(row, RA.RecipeIcon(rec), 4, 14)
 			local col = RA.STATUS_COLOR[rec.status]
 			Put(row, "name", rec.name, nil, col[1], col[2], col[3])
@@ -1275,7 +1301,7 @@ local function FillRecipes(prof, drops, quests)
 		for k, rec in ipairs(shut and {} or drops) do
 			n = n + 1
 			local row = MainRow(n, RowY(dp, k), ROW_H, k % 2 == 0)
-			Add(dp, row, k)
+			AddRow(dp, row, k)
 			Icon(row, RA.RecipeIcon(rec), 4, 14)
 			local col = RA.STATUS_COLOR[rec.status]
 			Put(row, "name", rec.name, nil, col[1], col[2], col[3])
@@ -1306,7 +1332,7 @@ local function FillRecipes(prof, drops, quests)
 		local row = main.rows[i]
 		if row and row.out then row:Hide() end
 	end
-	PartBars(parts)
+	PartBars(parts, main)
 	main.content:SetHeight(math.max(1, y))
 	main.empty:ClearAllPoints()
 	main.empty:SetPoint("TOP", 0, -(TOP + emptyY + 16))
@@ -1331,6 +1357,7 @@ function PartWheel(key, delta)
 		return
 	end
 	partOff[key] = off
+	if pt.again then pt.again() return end
 	if not lastFill then return end
 	FillRecipes(lastFill[1], lastFill[2], lastFill[3])
 	for _, row in ipairs(main.rows) do
