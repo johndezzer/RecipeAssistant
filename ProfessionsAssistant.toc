@@ -40,5 +40,6 @@ UI.lua
 MapPins.lua
 Pins.xml
 SkillFilter.lua
+ReagentCost.lua
 Minimap.lua
 Options.lua

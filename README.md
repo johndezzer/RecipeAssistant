@@ -97,6 +97,15 @@ or whether a craft makes gold or loses it.
   reagents at auction price, or at the vendor's when a vendor always has
   them), what it sells for after the auction house's 5% cut, and the
   profit. The best ones first.
+- **In the profession window.** Right of the reagents a table: the price of
+  one, how many the craft takes, and the total, at the vendor's price or the
+  auction's. Under it the sum, in place of Auctionator's To Craft line, then
+  the profit if you sell what you make to a vendor, and at the auction's
+  lowest price after the 5% cut (red: a loss). A dash: no price known. The
+  sum leaves such a reagent out, and there is no profit then. Recipes with
+  five or more reagents have no room for the table: To Craft and the two
+  profits stand under the reagents. Under the name of what you make: what a
+  vendor pays for it, and its auction price.
 
 ### What still raises your skill
 
